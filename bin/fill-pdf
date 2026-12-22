@@ -207,6 +207,10 @@ def main():
         die(f"source PDF not found: {source}")
     if output.exists() and not args.force and not args.dry_run:
         die(f"{output} already exists. Re-run with --force to overwrite it.")
+    # PyMuPDF does not create folders: without this check a missing one
+    # surfaces as a traceback from doc.save, after all the painting.
+    if not args.dry_run and not output.parent.is_dir():
+        die(f"output folder not found: {output.parent}")
 
     style = form.get("style", {})
     ink = tuple(style.get("ink", DEFAULT_INK))
