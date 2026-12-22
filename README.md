@@ -1,3 +1,7 @@
+<!-- workline
+sources: [bin/fill-pdf, web/app.js, web/i18n.js, example.toml, install.sh, .github/workflows/pages.yml, tests/e2e/app.spec.mjs]
+checked: 8bdaa80
+-->
 <img src="web/favicon.svg" width="64" alt="" align="left">
 
 # pdf-flatfill
