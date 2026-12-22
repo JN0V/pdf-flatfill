@@ -134,8 +134,13 @@ def embedded_names(names, reserved=()):
     A safe path keeps its name, so a description whose files sit beside it
     embeds exactly as before. An unsafe one takes its own file name,
     suffixed -2, -3… when that name is already used.
+
+    A name is taken by the file it unpacks to, not by its spelling:
+    `./sig.png` takes `sig.png`, so a renamed `../sig.png` never lands on
+    the same file.
     """
-    taken = set(reserved) | {n for n in names if not unsafe_name(n)}
+    taken = {Path(n).as_posix() for n in reserved}
+    taken |= {Path(n).as_posix() for n in names if not unsafe_name(n)}
     renames = {}
     for name in names:
         if not unsafe_name(name) or name in renames:
