@@ -187,7 +187,11 @@ fill-pdf --unpack filled.pdf         # recreate the folder from such a PDF
 the description, the blank source and every referenced image and font inside
 the output; the second, pointed at such a PDF (made here or by the web app),
 extracts them next to it (or into `-C`), giving back a folder that `fill-pdf`
-and the web app accept as-is.
+and the web app accept as-is. A file the description reaches outside its own
+folder (`source = "../blank.pdf"`, one blank form shared by several
+descriptions) is attached under its own file name, and the attached
+description names it so — `--unpack` never writes outside its target, and
+refuses a PDF whose attachment names would.
 
 ## Where descriptions live: next to their PDF
 

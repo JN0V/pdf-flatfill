@@ -14,6 +14,9 @@ folder reproducible on its own.
 """
 
 import argparse
+import copy
+import json
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -105,10 +108,9 @@ def unpack(args):
     # outside the working directory.
     targets = []
     for name in names:
-        rel = Path(name)
-        if rel.is_absolute() or ".." in rel.parts:
+        if unsafe_name(name):
             die(f"embedded file has an unsafe name: {name!r}")
-        target = workdir / rel
+        target = workdir / name
         if target.exists() and not args.force:
             die(f"{target} already exists. Re-run with --force to overwrite it.")
         targets.append((name, target))
@@ -118,6 +120,92 @@ def unpack(args):
         target.write_bytes(doc.embfile_get(name))
         print(f"Extracted: {target}")
     doc.close()
+
+
+def unsafe_name(name):
+    """True for a path --unpack must refuse: it would leave its target."""
+    rel = Path(name)
+    return rel.is_absolute() or ".." in rel.parts
+
+
+def embedded_names(names, reserved=()):
+    """Map each unsafe path among `names` to a safe embedded name.
+
+    A safe path keeps its name, so a description whose files sit beside it
+    embeds exactly as before. An unsafe one takes its own file name,
+    suffixed -2, -3… when that name is already used.
+
+    A name is taken by the file it unpacks to, not by its spelling:
+    `./sig.png` takes `sig.png`, so a renamed `../sig.png` never lands on
+    the same file.
+    """
+    taken = {Path(n).as_posix() for n in reserved}
+    taken |= {Path(n).as_posix() for n in names if not unsafe_name(n)}
+    renames = {}
+    for name in names:
+        if not unsafe_name(name) or name in renames:
+            continue
+        base = Path(name).name
+        if base in ("", ".", ".."):
+            base = "file"
+        stem, suffix = Path(base).stem, Path(base).suffix
+        candidate, n = base, 2
+        while candidate in taken:
+            candidate, n = f"{stem}-{n}{suffix}", n + 1
+        taken.add(candidate)
+        renames[name] = candidate
+    return renames
+
+
+# A `source`, `file` or `fontfile` key and its one-line string value, on a
+# line of its own or inside an inline table.
+_PATH_VALUE = re.compile(
+    r"""((?:^|[{,])[ \t]*(?:source|file|fontfile)[ \t]*=[ \t]*)"""
+    r"""("(?:[^"\\\n]|\\.)*"|'[^'\n]*')""",
+    re.MULTILINE,
+)
+
+
+def rewrite_description(form_path, form, renames):
+    """The description's text with each renamed path written anew.
+
+    Only `source`, `file` and `fontfile` values that are renamed are
+    touched — comments, notes and layout stay as written. The result is
+    parsed again and must equal the description with those paths renamed,
+    or the embed is refused rather than carrying a description that no
+    longer matches its files.
+    """
+    text = form_path.read_text(encoding="utf-8")
+
+    def rename(match):
+        try:
+            value = tomllib.loads(f"v = {match.group(2)}")["v"]
+        except tomllib.TOMLDecodeError:
+            return match.group(0)
+        if value not in renames:
+            return match.group(0)
+        return match.group(1) + json.dumps(renames[value], ensure_ascii=False)
+
+    rewritten = _PATH_VALUE.sub(rename, text)
+
+    expected = copy.deepcopy(form)
+    expected["source"] = renames.get(expected["source"], expected["source"])
+    style = expected.get("style", {})
+    if "fontfile" in style:
+        style["fontfile"] = renames.get(style["fontfile"], style["fontfile"])
+    for kind, key in (("text", "fontfile"), ("check", "fontfile"), ("image", "file")):
+        for entry in expected.get(kind, []):
+            if key in entry:
+                entry[key] = renames.get(entry[key], entry[key])
+    try:
+        ok = tomllib.loads(rewritten) == expected
+    except tomllib.TOMLDecodeError:
+        ok = False
+    if not ok:
+        die(f"--embed: could not rewrite {form_path} to name "
+            f"{', '.join(repr(n) for n in renames)} inside the output; "
+            "write each of these paths as a plain `key = \"value\"`")
+    return rewritten.encode("utf-8")
 
 
 def import_pymupdf(required):
@@ -359,12 +447,23 @@ def main():
                 payload.setdefault(entry["fontfile"], workdir / entry["fontfile"])
         for entry in images:
             payload.setdefault(entry["file"], workdir / entry["file"])
+        # A path leaving the description's folder (a blank form shared from
+        # the parent folder, say) cannot be an embedded name: --unpack refuses
+        # any name that would write outside its target. Such a file is
+        # embedded under its own file name instead, and the embedded
+        # description is rewritten to name it so.
+        renames = embedded_names(list(payload)[1:], reserved={form_path.name})
+        description = form_path.read_bytes()
+        if renames:
+            description = rewrite_description(form_path, form, renames)
+        payload = {renames.get(name, name): path for name, path in payload.items()}
         print(f"Embedded    : {', '.join(payload)}")
         if not args.dry_run:
             for name, path in payload.items():
                 if not path.is_file():
                     die(f"--embed: file not found: {path}")
-                doc.embfile_add(name, path.read_bytes(), filename=name)
+                data = description if path is form_path else path.read_bytes()
+                doc.embfile_add(name, data, filename=name)
 
     if args.dry_run:
         if doc:
