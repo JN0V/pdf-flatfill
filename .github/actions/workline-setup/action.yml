@@ -1,0 +1,17 @@
+name: workline setup
+description: What tests.yml installs, for workline's tester and developer.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Playwright's Chromium
+      shell: bash
+      working-directory: tests/e2e
+      run: |
+        npm ci --no-audit --no-fund
+        npx playwright install --with-deps chromium
+    - name: PyMuPDF, for bin/fill-pdf
+      shell: bash
+      run: pip install pymupdf

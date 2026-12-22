@@ -1,0 +1,20 @@
+routing:
+  # Before a push, the committer checks the commits leaving the machine, and
+  # the documentalist has the docs they made suspect judged.
+  events:
+    pre-push: [committer, documentalist]
+    merge-request: [committer, documentalist, reviewer]
+    # An issue's state label wakes its role: to-refine the product owner,
+    # needs-tests the tester, ready the developer.
+    issue: [product-owner, tester, developer]
+# Each role's autonomy unless it sets its own: cautious, normal or enterprising; the merge keeps merge: {autonomy: …}. https://github.com/JN0V/workline/blob/v1.0.0-rc.5/docs/autonomy.md#what-each-level-changes
+autonomy: normal
+# pages.yml publishes web/ from main: every pull request waits for the
+# maintainer's label workline:accepted.
+merge: {autonomy: cautious}
+roles:
+  tester:
+    settings:
+      # The Playwright suite of the web app (tests.yml's e2e job), as JUnit.
+      # Node 22 and its Chromium come from .github/actions/workline-setup.
+      test-command: cd tests/e2e && npm ci --no-audit --no-fund && PLAYWRIGHT_JUNIT_OUTPUT_NAME={report} npx playwright test --reporter=junit
