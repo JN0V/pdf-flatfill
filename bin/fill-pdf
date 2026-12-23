@@ -83,6 +83,82 @@ def require(entry, keys, kind, index):
         die(f"[[{kind}]] #{index}: missing field(s): {', '.join(missing)}")
 
 
+# The values below are only met by PyMuPDF while painting, after the dry run
+# has said all is well: each is checked beforehand, the same way in a dry
+# run and in a real one, so both refuse a wrong value with the same line.
+
+def is_number(value):
+    return isinstance(value, (int, float))
+
+
+def check_numbers(entry, keys, kind, index):
+    """Each of `keys` present in `entry` must be a number."""
+    for key in keys:
+        if key in entry and not is_number(entry[key]):
+            die(f"[[{kind}]] #{index}: '{key}' must be a number "
+                f"(got {entry[key]!r})")
+
+
+def check_rect(entry, kind, index):
+    rect = entry["rect"]
+    if not isinstance(rect, list) or len(rect) != 4:
+        die(f"[[{kind}]] #{index}: 'rect' expects 4 values (x0, y0, x1, y1)")
+    if not all(is_number(v) for v in rect):
+        die(f"[[{kind}]] #{index}: 'rect' values must be numbers (got {rect!r})")
+    return rect
+
+
+def check_color(value, where, key, lengths, shape):
+    """A colour is a list of `lengths` components, each from 0 to 1."""
+    if (not isinstance(value, (list, tuple)) or len(value) not in lengths
+            or not all(is_number(c) and 0 <= c <= 1 for c in value)):
+        die(f"{where}: '{key}' expects {shape} from 0 to 1 (got {value!r})")
+    return tuple(value)
+
+
+# The font names PyMuPDF knows with no file: the base-14 fonts, under their
+# own names or PyMuPDF's short ones, in any case, and its CJK fonts, under
+# their exact names. Kept here so a dry run without PyMuPDF knows them too.
+BASE14_FONTS = {
+    "courier", "courier-oblique", "courier-bold", "courier-boldoblique",
+    "helvetica", "helvetica-oblique", "helvetica-bold",
+    "helvetica-boldoblique", "times-roman", "times-italic", "times-bold",
+    "times-bolditalic", "symbol", "zapfdingbats",
+    "helv", "heit", "hebo", "hebi", "cour", "coit", "cobo", "cobi",
+    "tiro", "tibo", "tiit", "tibi", "symb", "zadb",
+}
+CJK_FONTS = {"china-t", "china-s", "japan", "korea",
+             "china-ts", "china-ss", "japan-s", "korea-s"}
+# Characters PyMuPDF refuses in a font name.
+BAD_FONT_CHARS = set(" \t\n\r\x0b\x0c\x00%()<>[]{}/")
+
+
+def known_font(name, fitz, page):
+    """True if PyMuPDF can write with font `name` and no font file.
+
+    Besides the built-in names, PyMuPDF takes those of the optional
+    pymupdf-fonts package and those of the fonts the page already holds.
+    Without PyMuPDF (doc and page None) neither can be looked at: a name
+    outside the built-in ones is then left to the real run.
+    """
+    if not isinstance(name, str):
+        return False
+    bare = name[1:] if name.startswith("/") else name
+    if not bare or BAD_FONT_CHARS.intersection(bare):
+        return False
+    if bare.lower() in BASE14_FONTS or bare in CJK_FONTS:
+        return True
+    if fitz is None:
+        return True
+    if bare.lower() in getattr(fitz, "Base14_fontdict", {}):
+        return True
+    if bare.lower() in getattr(fitz, "fitz_fontdescriptors", {}):
+        return True
+    if page is None:
+        return True
+    return any(f[4] == bare for f in page.get_fonts())
+
+
 def unpack(args):
     """Recreate a description folder from a self-contained filled PDF.
 
@@ -325,16 +401,34 @@ def main():
         die(f"output folder not found: {output.parent}")
 
     style = form.get("style", {})
-    ink = tuple(style.get("ink", DEFAULT_INK))
+    ink = style.get("ink", DEFAULT_INK)
     font = style.get("font", DEFAULT_FONT)
     base_fontfile = style.get("fontfile")
     base_size = style.get("size", DEFAULT_SIZE)
+
+    def ink_of(entry, kind, index):
+        """The entry's ink, or the style's, checked as PyMuPDF wants it."""
+        if "ink" in entry:
+            where, value = f"[[{kind}]] #{index}", entry["ink"]
+        else:
+            where, value = "[style]", ink
+        return check_color(value, where, "ink", (1, 3, 4),
+                           "1, 3 or 4 values (gray, r g b or c m y k)")
+
+    def size_of(entry, kind, index):
+        """The entry's size, or the style's, which must be a number."""
+        check_numbers(entry, ("size",), kind, index)
+        if "size" in entry:
+            return entry["size"]
+        if not is_number(base_size):
+            die(f"[style]: 'size' must be a number (got {base_size!r})")
+        return base_size
 
     # A custom font is a file next to the description, like an image. PyMuPDF
     # wants an arbitrary alias for each embedded file; one alias per file.
     font_aliases = {}
 
-    def font_args(entry, kind, index):
+    def font_args(entry, kind, index, page):
         """fontname/fontfile keyword arguments for insert_text.
 
         An entry with `fontfile` uses that file; an entry with only `font`
@@ -343,10 +437,17 @@ def main():
         """
         fontfile = entry.get("fontfile")
         name = entry.get("font")
+        where = f"[[{kind}]] #{index}"
         if fontfile is None and name is None:
             fontfile, name = base_fontfile, font
+            where = "[style]"
         if fontfile is None:
+            if not known_font(name, fitz, page):
+                die(f"{where}: font {name!r} is not a built-in font "
+                    "and has no fontfile")
             return {"fontname": name}
+        if not isinstance(fontfile, str):
+            die(f"{where}: 'fontfile' must be a path (got {fontfile!r})")
         path = workdir / fontfile
         if not path.is_file():
             die(f"[[{kind}]] #{index}: font file not found: {path}")
@@ -374,7 +475,8 @@ def main():
     # machine where PyMuPDF is not installed.
     fitz = import_pymupdf(required=not args.dry_run)
     if fitz is None:
-        print("\nPyMuPDF missing: pages will not be checked against the PDF.")
+        print("\nPyMuPDF missing: pages, and font names other than the built-in "
+              "ones, will not be checked against the PDF.")
 
     doc = open_pdf(fitz, source) if fitz else None
 
@@ -390,56 +492,66 @@ def main():
     # to redact a secret one.
     for index, entry in enumerate(masks, 1):
         require(entry, ("rect",), "mask", index)
-        rect = entry["rect"]
-        if len(rect) != 4:
-            die(f"[[mask]] #{index}: 'rect' expects 4 values (x0, y0, x1, y1)")
-        color = entry.get("color", DEFAULT_MASK)
-        if len(color) != 3:
-            die(f"[[mask]] #{index}: 'color' expects 3 values (r, g, b) from 0 to 1")
+        rect = check_rect(entry, "mask", index)
+        color = check_color(entry.get("color", DEFAULT_MASK),
+                            f"[[mask]] #{index}", "color", (3,),
+                            "3 values (r, g, b)")
+        check_numbers(entry, ("z",), "mask", index)
         page = get_page(doc, entry, "mask", index)
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 0, len(paint_ops), lambda
                 page=page, rect=rect, color=color: page.draw_rect(
                     fitz.Rect(*rect),
                     color=None,           # no outline: a fill and nothing else
-                    fill=tuple(color),
+                    fill=color,
                     width=0,
                     overlay=True,
                 )))
 
     for index, entry in enumerate(texts, 1):
         require(entry, ("x", "y", "text"), "text", index)
-        fargs = font_args(entry, "text", index)
+        check_numbers(entry, ("x", "y", "z"), "text", index)
+        size = size_of(entry, "text", index)
+        color = ink_of(entry, "text", index)
         page = get_page(doc, entry, "text", index)
+        fargs = font_args(entry, "text", index, page)
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 3, len(paint_ops), lambda
-                page=page, entry=entry, fargs=fargs: page.insert_text(
+                page=page, entry=entry, fargs=fargs, size=size, color=color:
+                page.insert_text(
                     fitz.Point(entry["x"], entry["y"]),
                     str(entry["text"]),
-                    fontsize=entry.get("size", base_size),
-                    color=tuple(entry.get("ink", ink)),
+                    fontsize=size,
+                    color=color,
                     **fargs,
                 )))
 
     for index, entry in enumerate(checks, 1):
         require(entry, ("x", "y"), "check", index)
-        fargs = font_args(entry, "check", index)
+        check_numbers(entry, ("x", "y", "z"), "check", index)
+        mark = entry.get("mark", "X")
+        if not (isinstance(mark, str) or (isinstance(mark, list)
+                                          and all(isinstance(m, str) for m in mark))):
+            die(f"[[check]] #{index}: 'mark' must be a string (got {mark!r})")
+        size = size_of(entry, "check", index)
+        color = ink_of(entry, "check", index)
         page = get_page(doc, entry, "check", index)
+        fargs = font_args(entry, "check", index, page)
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 2, len(paint_ops), lambda
-                page=page, entry=entry, fargs=fargs: page.insert_text(
+                page=page, entry=entry, fargs=fargs, mark=mark, size=size,
+                color=color: page.insert_text(
                     fitz.Point(entry["x"], entry["y"]),
-                    entry.get("mark", "X"),
-                    fontsize=entry.get("size", base_size),
-                    color=tuple(entry.get("ink", ink)),
+                    mark,
+                    fontsize=size,
+                    color=color,
                     **fargs,
                 )))
 
     for index, entry in enumerate(images, 1):
         require(entry, ("rect", "file"), "image", index)
-        rect = entry["rect"]
-        if len(rect) != 4:
-            die(f"[[image]] #{index}: 'rect' expects 4 values (x0, y0, x1, y1)")
+        rect = check_rect(entry, "image", index)
+        check_numbers(entry, ("z",), "image", index)
         picture = workdir / entry["file"]
         if not picture.is_file():
             die(f"[[image]] #{index}: file not found: {picture}")
