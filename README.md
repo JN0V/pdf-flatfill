@@ -169,6 +169,13 @@ alias. `fill-pdf` tries both names, in that order.
 regardless. That is deliberate: you must be able to proof-read a description on a
 machine where PyMuPDF is not installed.
 
+The dry run checks every value the real run would trip on — a number written
+as text, a colour component outside 0–1, a font that is neither built in nor
+given a `fontfile` — and refuses it with the same one line, exit 1, as the real
+run. Without PyMuPDF only two things wait for the real run: whether each page
+exists in the PDF, and a font name outside the built-in ones (it may name a
+font the PDF's page already holds).
+
 ### Usage
 
 Copy the template next to the PDF you want to fill, edit it, then:
