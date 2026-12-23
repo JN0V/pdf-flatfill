@@ -175,10 +175,16 @@ machine where PyMuPDF is not installed.
 
 The dry run checks every value the real run would trip on — a number written
 as text, a colour component outside 0–1, a font that is neither built in nor
-given a `fontfile` — and refuses it with the same one line, exit 1, as the real
-run. Without PyMuPDF only two things wait for the real run: whether each page
-exists in the PDF, and a font name outside the built-in ones (it may name a
-font the PDF's page already holds).
+given a `fontfile`, a character the font cannot write — and refuses it with the
+same one line, exit 1, as the real run. A built-in font (`helv`, `tiro`, `cour`,
+`zadb`…) writes only the characters up to U+00FF: `é`, `ü`, `ß` or `·` are
+fine, but `ř`, `Ł`, `œ`, `€`, `–`, `’`, `…` or a `✓` would print as a dot, so
+the text or mark holding one is refused, naming it. The way out is a `fontfile`
+that holds those characters (DejaVu Sans does), under `[style]` or on the entry;
+a font file and the built-in CJK fonts are never refused. Without PyMuPDF only
+two things wait for the real run: whether each page exists in the PDF, and a
+font name outside the built-in ones (it may name a font the PDF's page already
+holds).
 
 ### Usage
 
