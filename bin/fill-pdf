@@ -98,7 +98,7 @@ def unpack(args):
     if not workdir.is_dir():
         die(f"working directory not found: {workdir}")
 
-    doc = fitz.open(pdf_path)
+    doc = open_pdf(fitz, pdf_path)
     names = doc.embfile_names()
     if not names:
         die(f"{pdf_path} contains no embedded files — "
@@ -120,6 +120,23 @@ def unpack(args):
         target.write_bytes(doc.embfile_get(name))
         print(f"Extracted: {target}")
     doc.close()
+
+
+def open_pdf(fitz, path):
+    """Open `path` as a PDF, or die naming it.
+
+    PyMuPDF opens many formats — a .txt file becomes a text document — and
+    refuses others with its own exception: either way the file is not a
+    PDF this tool can fill or unpack.
+    """
+    try:
+        doc = fitz.open(path)
+    except (RuntimeError, ValueError) as exc:
+        die(f"{path} cannot be opened as a PDF: {exc}")
+    if not doc.is_pdf:
+        doc.close()
+        die(f"{path} is not a PDF")
+    return doc
 
 
 def unsafe_name(name):
@@ -293,6 +310,13 @@ def main():
 
     if not source.is_file():
         die(f"source PDF not found: {source}")
+    # PyMuPDF only saves over the file it opened incrementally, and a
+    # folder cannot be written at all: both would surface as a traceback
+    # from doc.save, after all the painting.
+    if not args.dry_run and output.is_dir():
+        die(f"output is a folder, not a file: {output}")
+    if not args.dry_run and output.exists() and output.samefile(source):
+        die(f"output is the source PDF: {output} — name another output file")
     if output.exists() and not args.force and not args.dry_run:
         die(f"{output} already exists. Re-run with --force to overwrite it.")
     # PyMuPDF does not create folders: without this check a missing one
@@ -352,7 +376,7 @@ def main():
     if fitz is None:
         print("\nPyMuPDF missing: pages will not be checked against the PDF.")
 
-    doc = fitz.open(source) if fitz else None
+    doc = open_pdf(fitz, source) if fitz else None
 
     # Layer order: masks at the very bottom, then images, then checks, then
     # texts — a signature's opaque background must not eat the name written
