@@ -235,3 +235,223 @@ test('fill-pdf names an output that is a folder in one line and exits 1', async 
   expect(run.stderr).not.toContain('Traceback');
   expect(run.stdout).not.toContain('Traceback');
 });
+
+// A fresh folder holding a real one-page form.pdf and form.toml naming
+// it, output form-filled.pdf (never created beforehand), one [[text]]
+// on page 1 whose `x` is the TOML literal given, and the [style] lines
+// given. Returns the folder.
+async function writeStyledForm(prefix, { style = [], x = '100' } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const doc = await PDFDocument.create();
+  doc.addPage([595, 842]);
+  writeFileSync(join(dir, 'form.pdf'), await doc.save());
+  const lines = ['source = "form.pdf"', 'output = "form-filled.pdf"', ''];
+  if (style.length) lines.push('[style]', ...style, '');
+  lines.push('[[text]]', 'page = 1', `x = ${x}`, 'y = 100', 'text = "DUPONT"', '');
+  writeFileSync(join(dir, 'form.toml'), lines.join('\n'));
+  return dir;
+}
+
+// Runs bin/fill-pdf on <dir>/form.toml, with the flags given first.
+function fillPdf(dir, flags = []) {
+  return spawnSync('python3', [FILL_PDF, ...flags, join(dir, 'form.toml')], {
+    encoding: 'utf8',
+  });
+}
+
+// Text where a number goes
+// Given a [[text]] entry with x = "ten" (a real one-page source PDF,
+//   nothing else wrong),
+// When I run `fill-pdf --dry-run` on it,
+// Then it prints one `fill-pdf:` line naming entry 1 and the field `x`,
+//   exits 1, and prints no traceback.
+//
+// Clauses, and what fails if a change gets each wrong:
+// - Given, x is a string: the description writes x = "ten"; y, page and
+//   text are valid, so only x is wrong.
+// - one `fill-pdf:` line: exactly one stderr line starts with it (today
+//   none: the dry run never looks at x and exits 0).
+// - naming entry 1: once the folder's path is taken out, the line holds
+//   a 1 standing alone (as in "#1"), not inside 100 or another number.
+// - naming the field x: the same line holds x as a word of its own (as
+//   in 'x'), not the x of "text".
+// - exits 1: status is 1.
+// - no traceback: neither stream holds "Traceback".
+// Cheapest wrong change: a check printing "fill-pdf: invalid [[text]]"
+// with neither the entry nor the field; refused by the two naming checks.
+test('fill-pdf --dry-run names entry 1 and its field x when x is text, and exits 1', async () => {
+  const dir = await writeStyledForm('fill-pdf-textx-', { x: '"ten"' });
+
+  const run = fillPdf(dir, ['--dry-run']);
+
+  const errorLines = errorLinesOf(run);
+  expect(errorLines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+  const line = errorLines[0].split(dir).join('');
+  expect(line, `the line was:\n${errorLines[0]}`).toMatch(/(^|[^0-9])1([^0-9]|$)/);
+  expect(line, `the line was:\n${errorLines[0]}`).toMatch(/(^|[^A-Za-z0-9_])x([^A-Za-z0-9_]|$)/);
+  expect(run.status).toBe(1);
+  expect(run.stderr).not.toContain('Traceback');
+  expect(run.stdout).not.toContain('Traceback');
+});
+
+// Colour out of range
+// Given ink = [2, 0, 0] under [style] (a real source PDF, one valid
+//   [[text]]),
+// When I run `fill-pdf --dry-run`,
+// Then it prints one `fill-pdf:` line naming `ink`, exits 1, and prints
+//   no traceback.
+//
+// Clauses:
+// - Given, a component above 1: ink = [2, 0, 0]; three values, so only
+//   the range is wrong.
+// - one `fill-pdf:` line: exactly one stderr line starts with it (today
+//   none: the dry run exits 0).
+// - naming ink: once the folder's path is taken out, the line holds
+//   the word ink.
+// - exits 1; no traceback in either stream.
+// Cheapest wrong change: a line "fill-pdf: invalid style" without the
+// key; refused by the ink check.
+test('fill-pdf --dry-run names ink when a colour is out of range, and exits 1', async () => {
+  const dir = await writeStyledForm('fill-pdf-ink-', { style: ['ink = [2, 0, 0]'] });
+
+  const run = fillPdf(dir, ['--dry-run']);
+
+  const errorLines = errorLinesOf(run);
+  expect(errorLines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+  const line = errorLines[0].split(dir).join('');
+  expect(line, `the line was:\n${errorLines[0]}`).toMatch(/\bink\b/);
+  expect(run.status).toBe(1);
+  expect(run.stderr).not.toContain('Traceback');
+  expect(run.stdout).not.toContain('Traceback');
+});
+
+// Font with no file
+// Given font = "nosuchfont" under [style] and no fontfile (a real
+//   source PDF, one valid [[text]]),
+// When I run `fill-pdf --dry-run`,
+// Then it prints one `fill-pdf:` line naming the font, exits 1, and
+//   prints no traceback.
+//
+// Clauses:
+// - Given, no fontfile anywhere: the description has none, so the
+//   name alone is what is wrong.
+// - one `fill-pdf:` line: exactly one stderr line starts with it (today
+//   none: the dry run exits 0).
+// - naming the font: the line holds nosuchfont.
+// - exits 1; no traceback in either stream.
+// Cheapest wrong change: a line "fill-pdf: unknown font" without the
+// name; refused by the name check.
+test('fill-pdf --dry-run names a font that has no file, and exits 1', async () => {
+  const dir = await writeStyledForm('fill-pdf-font-', { style: ['font = "nosuchfont"'] });
+
+  const run = fillPdf(dir, ['--dry-run']);
+
+  const errorLines = errorLinesOf(run);
+  expect(errorLines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+  expect(errorLines[0]).toContain('nosuchfont');
+  expect(run.status).toBe(1);
+  expect(run.stderr).not.toContain('Traceback');
+  expect(run.stdout).not.toContain('Traceback');
+});
+
+// Same answer from the real run
+// Given each of the three descriptions above (x = "ten"; ink =
+//   [2, 0, 0]; font = "nosuchfont" with no fontfile),
+// When I run `fill-pdf` without --dry-run,
+// Then it prints the same line, exits 1, and writes no PDF.
+//
+// Clauses, for each description:
+// - the same line: the dry run on that description prints exactly one
+//   `fill-pdf:` line, and the real run prints exactly one, equal to it
+//   character for character (today the dry run prints none, and the
+//   real run a traceback or a written PDF).
+// - exits 1: the real run's status is 1.
+// - writes no PDF: form-filled.pdf does not exist after the real run.
+// - no traceback in either stream of the real run.
+// Cheapest wrong change: checking in the real run only; refused, the
+// dry run then prints no line to compare.
+test('fill-pdf without --dry-run prints the dry run line for each wrong value, exits 1 and writes no PDF', async () => {
+  const cases = [
+    { name: 'text where a number goes', prefix: 'fill-pdf-same-x-', x: '"ten"' },
+    { name: 'colour out of range', prefix: 'fill-pdf-same-ink-', style: ['ink = [2, 0, 0]'] },
+    { name: 'font with no file', prefix: 'fill-pdf-same-font-', style: ['font = "nosuchfont"'] },
+  ];
+  for (const c of cases) {
+    const dir = await writeStyledForm(c.prefix, { style: c.style, x: c.x });
+
+    const dry = fillPdf(dir, ['--dry-run']);
+    const real = fillPdf(dir);
+
+    const dryLines = errorLinesOf(dry);
+    const realLines = errorLinesOf(real);
+    expect(dryLines, `${c.name}, dry run stderr was:\n${dry.stderr}`).toHaveLength(1);
+    expect(realLines, `${c.name}, real run stderr was:\n${real.stderr}`).toHaveLength(1);
+    expect(realLines[0], c.name).toBe(dryLines[0]);
+    expect(real.status, c.name).toBe(1);
+    expect(existsSync(join(dir, 'form-filled.pdf')), c.name).toBe(false);
+    expect(real.stderr, c.name).not.toContain('Traceback');
+    expect(real.stdout, c.name).not.toContain('Traceback');
+  }
+});
+
+// Built-in fonts still work
+// Given font set in turn to helv, Helvetica, HeBo, tibo, zadb, symb and
+//   china-s under [style], with no fontfile (a real source PDF, one
+//   valid [[text]]); and, since no name that works today may be
+//   refused, the other names seen working: TIRO (in capitals), cour,
+//   hebo, zapfdingbats, china-t, japan and korea,
+// When I run `fill-pdf`,
+// Then the PDF is written, as today.
+//
+// Clauses, for each name:
+// - Given, no fontfile: the description has none.
+// - Given, any case: Helvetica, HeBo and TIRO in capitals beside
+//   lower-case names, so a check that compares case-sensitively, or
+//   against a short list of names, fails on one of them.
+// - the PDF is written: status 0, and form-filled.pdf exists and opens
+//   with "%PDF". A change refusing any of these names fails here.
+// Cheapest wrong change: refusing every name outside the scenario's
+// seven; refused by tiro, cour, korea and the others.
+// Guard: passes today and must keep passing.
+test('fill-pdf writes the PDF with each built-in font name and no fontfile', async () => {
+  const { readFileSync } = await import('node:fs');
+  const fonts = [
+    'helv', 'Helvetica', 'HeBo', 'tibo', 'zadb', 'symb', 'china-s',
+    'TIRO', 'cour', 'hebo', 'zapfdingbats', 'china-t', 'japan', 'korea',
+  ];
+  for (const font of fonts) {
+    const dir = await writeStyledForm('fill-pdf-builtin-', { style: [`font = "${font}"`] });
+
+    const run = fillPdf(dir);
+
+    expect(run.status, `${font}, stderr was:\n${run.stderr}`).toBe(0);
+    const output = join(dir, 'form-filled.pdf');
+    expect(existsSync(output), font).toBe(true);
+    expect(readFileSync(output).subarray(0, 4).toString('latin1'), font).toBe('%PDF');
+  }
+});
+
+// A valid description
+// Given a valid description of a real PDF (one-page form.pdf, one
+//   [[text]] on page 1, and under [style] an ink the person set,
+//   ink = [0, 0, 1]: whole numbers, on both bounds of the range),
+// When I run `fill-pdf --dry-run`,
+// Then it exits 0 as today.
+//
+// Clauses:
+// - Given, a valid ink on the bounds: a range check that refuses 0 or
+//   1, or integer components, refuses this description and fails here.
+// - exits 0: status is 0; a change refusing a valid description fails.
+// - no `fill-pdf:` line on stderr, and nothing is written (the dry run
+//   leaves form-filled.pdf absent).
+// Cheapest wrong change: checking 0 < c < 1; refused by the 0 and 1.
+// Guard: passes today and must keep passing.
+test('fill-pdf --dry-run exits 0 on a valid description', async () => {
+  const dir = await writeStyledForm('fill-pdf-valid-', { style: ['ink = [0, 0, 1]'] });
+
+  const run = fillPdf(dir, ['--dry-run']);
+
+  expect(run.status, `stderr was:\n${run.stderr}`).toBe(0);
+  expect(errorLinesOf(run)).toHaveLength(0);
+  expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(false);
+});
