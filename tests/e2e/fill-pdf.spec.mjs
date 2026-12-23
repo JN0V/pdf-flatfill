@@ -455,3 +455,57 @@ test('fill-pdf --dry-run exits 0 on a valid description', async () => {
   expect(errorLinesOf(run)).toHaveLength(0);
   expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(false);
 });
+
+// Older Python
+// Given a Python with no `tomllib` module (the runner's python3, with
+//   a folder on PYTHONPATH holding a tomllib.py that raises
+//   ModuleNotFoundError, so `import tomllib` fails as on Python 3.10),
+// When I run `fill-pdf` on any description (a valid one: real one-page
+//   form.pdf, one [[text]]),
+// Then it prints one `fill-pdf:` line naming Python 3.11 and the
+//   version in use, exits 1, and prints no traceback.
+//
+// Clauses, and what fails if a change gets each wrong:
+// - Given, no tomllib: the fake module shadows the standard one; the
+//   description is valid, so only the missing module can stop it.
+// - one `fill-pdf:` line: exactly one stderr line starts with it
+//   (today none: an ImportError traceback).
+// - naming Python 3.11: that line holds the word "Python" and a 3.11
+//   standing alone (not 3.110 nor 13.11), in any order, so "Python
+//   3.11 or newer" and "this is Python 3.12; fill-pdf needs 3.11 or
+//   newer" both pass.
+// - and the version in use: the same line, with that 3.11 taken out,
+//   still holds the running interpreter's major.minor (asked of that
+//   same python3), so a line naming only the required version fails.
+// - exits 1: status is 1.
+// - no traceback: neither stream holds "Traceback".
+// Cheapest wrong change: checking sys.version_info only; the runner's
+//   Python is new enough, so the import still fails with a traceback.
+test('fill-pdf without tomllib names Python 3.11 and the version in use in one line, and exits 1', async () => {
+  const dir = await writeStyledForm('fill-pdf-oldpython-');
+  const fake = mkdtempSync(join(tmpdir(), 'fill-pdf-no-tomllib-'));
+  writeFileSync(join(fake, 'tomllib.py'),
+    "raise ModuleNotFoundError(\"No module named 'tomllib'\", name='tomllib')\n");
+  const version = spawnSync('python3', ['-c',
+    'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")'],
+    { encoding: 'utf8' }).stdout.trim();
+  expect(version).toMatch(/^\d+\.\d+$/);
+
+  const run = spawnSync('python3', [FILL_PDF, join(dir, 'form.toml')], {
+    encoding: 'utf8',
+    env: { ...process.env, PYTHONPATH: fake },
+  });
+
+  const errorLines = errorLinesOf(run);
+  expect(errorLines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+  const line = errorLines[0];
+  expect(line, `the line was:\n${line}`).toMatch(/\bPython\b/);
+  expect(line, `the line was:\n${line}`).toMatch(/(^|[^0-9.])3\.11(?![0-9])/);
+  const [major, minor] = version.split('.');
+  const rest = line.replace(/(^|[^0-9.])3\.11(?![0-9])/, '$1');
+  expect(rest, `the line was:\n${line}`).toMatch(
+    new RegExp(`(^|[^0-9.])${major}\\.${minor}(?![0-9])`));
+  expect(run.status).toBe(1);
+  expect(run.stderr).not.toContain('Traceback');
+  expect(run.stdout).not.toContain('Traceback');
+});
