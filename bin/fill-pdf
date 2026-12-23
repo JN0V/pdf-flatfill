@@ -18,8 +18,17 @@ import copy
 import json
 import re
 import sys
-import tomllib
 from pathlib import Path
+
+try:
+    import tomllib  # standard since Python 3.11
+except ModuleNotFoundError:
+    print(
+        "fill-pdf: needs Python 3.11 or newer (for its tomllib module); "
+        f"this is Python {sys.version.split()[0]}",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
 
 DEFAULT_INK = (0.05, 0.15, 0.7)   # ink blue
 DEFAULT_FONT = "helv"

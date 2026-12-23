@@ -134,6 +134,10 @@ nothing else — pdf-flatfill owns no directory under `$HOME`.
 
 ### Dependency: PyMuPDF
 
+`fill-pdf` needs **Python 3.11 or newer**: it reads descriptions with the
+standard `tomllib` module, which Python 3.10 (Ubuntu 22.04's) lacks. Started by
+an older Python, it says so in one line and exits 1.
+
 On Debian and Ubuntu it is packaged, which is the friction-free route:
 
 ```bash
