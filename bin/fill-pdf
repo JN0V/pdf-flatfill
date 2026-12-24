@@ -224,19 +224,59 @@ def cjk_lost_chars(fitz, name, chars):
     in japan reads back as ～, the look-alike of the same CID), and however
     long the text is.
 
-    None where this PyMuPDF cannot load the CMap (one without `mupdf`, or
-    whose call fails): the characters are then left unchecked, and
-    check_chars says so.
+    Where this PyMuPDF cannot load the CMap (one older than 1.24, without
+    `mupdf`, or whose call fails), the characters are written on a scratch
+    page and read back instead: see cjk_lost_chars_read. None only where
+    that fails too: the characters are then left unchecked, and check_chars
+    says so.
     """
     cmap = cjk_cmap(fitz, name)
     if cmap is None:
-        return None
+        return cjk_lost_chars_read(fitz, name, chars)
     lost = []
     for char in chars:
         code = int.from_bytes(char.encode("utf-16-be", "surrogatepass"),
                               "big")
         if fitz.mupdf.pdf_lookup_cmap(cmap, code) <= 0:
             lost.append(char)
+    return lost
+
+
+def cjk_lost_chars_read(fitz, name, chars):
+    """The characters of `chars` that built-in CJK font `name` leaves out,
+    found without MuPDF's CMaps, as an older PyMuPDF must.
+
+    Each character is written alone between an `a` and a `b`, on a row of
+    a scratch page, and the row read back: MuPDF reads a CID font of the
+    reader's through its collection, so a character the collection lacks
+    (it has no CID) reads back as nothing, and the row holds two
+    characters. One it holds reads back as itself, or as a look-alike of
+    the same CID (〜 in japan as ～): the row holds three. None where this
+    PyMuPDF cannot do it.
+    """
+    rows = 500  # a page stays far below MuPDF's 14400 points
+    lost = []
+    scratch = fitz.open()
+    try:
+        for start in range(0, len(chars), rows):
+            batch = chars[start:start + rows]
+            page = scratch.new_page(width=200, height=20 * len(batch) + 40)
+            for row, char in enumerate(batch):
+                page.insert_text(fitz.Point(10, 20 + 20 * row),
+                                 "a" + char + "b", fontname=name)
+            read = [0] * len(batch)
+            for block in page.get_text("rawdict", flags=0)["blocks"]:
+                for line in block.get("lines", []):
+                    for span in line["spans"]:
+                        for got in span["chars"]:
+                            row = round((got["origin"][1] - 20) / 20)
+                            if 0 <= row < len(batch):
+                                read[row] += 1
+            lost += [c for c, n in zip(batch, read) if n < 3]
+    except Exception:  # this PyMuPDF cannot: check_chars says it is unchecked
+        return None
+    finally:
+        scratch.close()
     return lost
 
 
@@ -278,8 +318,8 @@ def warn(message):
 def check_chars(value, fargs, kind, index, key, fitz, font_name):
     """Refuse a value holding characters its font cannot write.
 
-    Where a built-in CJK font cannot be checked (an older PyMuPDF), a value
-    holding characters past ASCII, which every CJK collection holds, is
+    Where a built-in CJK font cannot be checked (a PyMuPDF that can neither
+    load MuPDF's CMaps nor read the scratch page back), a value holding characters past ASCII, which every CJK collection holds, is
     let through with a warning naming them, never silently.
     """
     chars = unwritable_chars(value, fargs, fitz)
@@ -290,7 +330,7 @@ def check_chars(value, fargs, kind, index, key, fitz, font_name):
             warn(f"[[{kind}]] #{index}: '{key}' holds {listed}, which this "
                  f"PyMuPDF cannot check against the built-in font "
                  f"{fargs['fontname']!r}: one it lacks would print a gap or "
-                 "a box; look at the PDF, or install PyMuPDF 1.24 or newer")
+                 "a box; look at the PDF")
         return
     if not chars:
         return
