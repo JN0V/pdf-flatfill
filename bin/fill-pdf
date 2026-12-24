@@ -168,37 +168,152 @@ def known_font(name, fitz, page):
     return any(f[4] == bare for f in page.get_fonts())
 
 
-def unwritable_chars(value, fargs):
-    """The characters of `value` the font of `fargs` would paint as a dot.
-
-    A built-in base-14 font is written by PyMuPDF one byte a character: any
-    character past U+00FF (ř, Ł, €, ’, ✓…) becomes a `·`, silently. A font
-    file, a CJK font and a font the page holds are written otherwise and
-    take them. Needs no PyMuPDF, so a dry run without it checks this too.
-    """
-    if "fontfile" in fargs:
-        return []
-    name = fargs.get("fontname")
-    bare = name[1:] if isinstance(name, str) and name.startswith("/") else name
-    if not isinstance(bare, str) or bare.lower() not in BASE14_FONTS:
-        return []
+def text_chars(value, spaces=True):
+    """The distinct characters of `value` (a string or a list of lines), in
+    order; without `spaces`, white space is left out: a CJK font or a font
+    file lays it out, it paints no glyph."""
     texts = value if isinstance(value, list) else [value]
     found = []
     for text in texts:
         for char in str(text):
-            if ord(char) > 0xFF and char not in found:
+            if (spaces or not char.isspace()) and char not in found:
                 found.append(char)
     return found
 
 
-def check_chars(value, fargs, kind, index, key):
-    """Refuse a value holding characters its built-in font cannot write."""
-    chars = unwritable_chars(value, fargs)
-    if chars:
-        listed = ", ".join(f"{c} (U+{ord(c):04X})" for c in chars)
-        die(f"[[{kind}]] #{index}: '{key}' holds {listed}, which the built-in "
-            f"font {fargs['fontname']!r} cannot write (it would print a dot); "
+# The encoding CMap of each built-in CJK font, by font name: loaded once a
+# run.
+_CJK_CMAPS = {}
+
+
+def cjk_cmap(fitz, name):
+    """The encoding CMap PyMuPDF writes built-in CJK font `name` with, or
+    None where this PyMuPDF does not give MuPDF's CMaps.
+
+    It is read off a scratch page, as PyMuPDF names it (UniGB-UTF16-H for
+    china-s…), then loaded from the CMaps MuPDF carries.
+    """
+    if name not in _CJK_CMAPS:
+        cmap = None
+        mupdf = getattr(fitz, "mupdf", None)
+        scratch = fitz.open()
+        try:
+            page = scratch.new_page()
+            page.insert_text(fitz.Point(10, 10), "A", fontname=name)
+            kind, encoding = scratch.xref_get_key(page.get_fonts()[0][0],
+                                                  "Encoding")
+            if mupdf is not None and kind == "name":
+                cmap = mupdf.pdf_load_system_cmap(encoding.lstrip("/"))
+        except Exception:  # an older PyMuPDF: check_chars says it is unchecked
+            cmap = None
+        finally:
+            scratch.close()
+        _CJK_CMAPS[name] = cmap
+    return _CJK_CMAPS[name]
+
+
+def cjk_lost_chars(fitz, name, chars):
+    """The characters of `chars` that built-in CJK font `name` leaves out.
+
+    PyMuPDF writes such a font as a CID font of the reader's, each
+    character as its UTF-16 code, which the font's encoding CMap turns
+    into a CID of the character collection of its language (Adobe-GB1,
+    -CNS1, -Japan1, -Korea1). A character that collection lacks (ç in
+    china-s, ë in korea) has no CID: it goes out as a gap or a box,
+    silently. Any other prints, whatever text a reader extracts for it (〜
+    in japan reads back as ～, the look-alike of the same CID), and however
+    long the text is.
+
+    A character beyond U+FFFF (𠮷, 𠮟) is lost on every PyMuPDF, whatever
+    the collection holds: PyMuPDF writes its code point as five hex digits
+    where the font reads four a character, so it and the whole rest of the
+    text go out as boxes or nothing. It is refused without the CMap too.
+
+    None where this PyMuPDF cannot load the CMap (one without `mupdf`, or
+    whose call fails) and no character is beyond U+FFFF: the characters
+    are then left unchecked, and check_chars says so.
+    """
+    astral = [c for c in chars if ord(c) > 0xFFFF]
+    cmap = cjk_cmap(fitz, name)
+    if cmap is None:
+        return astral or None
+    lost = []
+    for char in chars:
+        if char in astral:
+            lost.append(char)
+            continue
+        code = int.from_bytes(char.encode("utf-16-be", "surrogatepass"),
+                              "big")
+        if fitz.mupdf.pdf_lookup_cmap(cmap, code) <= 0:
+            lost.append(char)
+    return lost
+
+
+def unwritable_chars(value, fargs, fitz):
+    """The characters of `value` the font of `fargs` would not write.
+
+    A built-in base-14 font is written by PyMuPDF one byte a character: any
+    character past U+00FF (ř, Ł, €, ’, ✓…) becomes a `·`, silently; that
+    needs no PyMuPDF, so a dry run without it checks this too. A built-in
+    CJK font loses the characters its collection lacks, and a font file
+    those it has no glyph for: both are checked with PyMuPDF only. A font
+    the page holds is left as it is. None where a built-in CJK font cannot
+    be checked with this PyMuPDF.
+    """
+    if "fontfile" in fargs:
+        if fitz is None:
+            return []
+        try:
+            font = fitz.Font(fontfile=fargs["fontfile"])
+        except Exception:  # not a font PyMuPDF reads: left to the real run
+            return []
+        return [c for c in text_chars(value, spaces=False)
+                if not font.has_glyph(ord(c))]
+    name = fargs.get("fontname")
+    bare = name[1:] if isinstance(name, str) and name.startswith("/") else name
+    if not isinstance(bare, str):
+        return []
+    if bare.lower() in BASE14_FONTS:
+        return [c for c in text_chars(value) if ord(c) > 0xFF]
+    if bare in CJK_FONTS and fitz is not None:
+        return cjk_lost_chars(fitz, name, text_chars(value, spaces=False))
+    return []
+
+
+def warn(message):
+    print(f"fill-pdf: warning: {message}", file=sys.stderr)
+
+
+def check_chars(value, fargs, kind, index, key, fitz, font_name):
+    """Refuse a value holding characters its font cannot write.
+
+    Where a built-in CJK font cannot be checked (an older PyMuPDF), a value
+    holding characters past ASCII, which every CJK collection holds, is
+    let through with a warning naming them, never silently.
+    """
+    chars = unwritable_chars(value, fargs, fitz)
+    if chars is None:
+        unsure = [c for c in text_chars(value, spaces=False) if ord(c) > 0x7F]
+        if unsure:
+            listed = ", ".join(f"{c} (U+{ord(c):04X})" for c in unsure)
+            warn(f"[[{kind}]] #{index}: '{key}' holds {listed}, which this "
+                 f"PyMuPDF cannot check against the built-in font "
+                 f"{fargs['fontname']!r}: one it lacks would print a gap or "
+                 "a box; look at the PDF, or install PyMuPDF 1.24 or newer")
+        return
+    if not chars:
+        return
+    listed = ", ".join(f"{c} (U+{ord(c):04X})" for c in chars)
+    if "fontfile" in fargs:
+        die(f"[[{kind}]] #{index}: '{key}' holds {listed}, which the font "
+            f"file {font_name!r} does not hold (it would print a box); "
             "name a 'fontfile' that holds it")
+    name = fargs["fontname"]
+    bare = name[1:] if name.startswith("/") else name
+    lost = "a dot" if bare.lower() in BASE14_FONTS else "a gap or a box"
+    die(f"[[{kind}]] #{index}: '{key}' holds {listed}, which the built-in "
+        f"font {name!r} cannot write (it would print {lost}); "
+        "name a 'fontfile' that holds it")
 
 
 def unpack(args):
@@ -584,7 +699,8 @@ def main():
         color = ink_of(entry, "text", index)
         page = get_page(doc, entry, "text", index)
         fargs = font_args(entry, "text", index, page)
-        check_chars(entry["text"], fargs, "text", index, "text")
+        check_chars(entry["text"], fargs, "text", index, "text", fitz,
+                    entry.get("fontfile", base_fontfile))
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 3, len(paint_ops), lambda
                 page=page, entry=entry, fargs=fargs, size=size, color=color:
@@ -607,7 +723,8 @@ def main():
         color = ink_of(entry, "check", index)
         page = get_page(doc, entry, "check", index)
         fargs = font_args(entry, "check", index, page)
-        check_chars(mark, fargs, "check", index, "mark")
+        check_chars(mark, fargs, "check", index, "mark", fitz,
+                    entry.get("fontfile", base_fontfile))
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 2, len(paint_ops), lambda
                 page=page, entry=entry, fargs=fargs, mark=mark, size=size,
