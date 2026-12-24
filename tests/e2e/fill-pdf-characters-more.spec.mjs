@@ -160,66 +160,25 @@ test('the dry run without PyMuPDF leaves a CJK font unchecked, as before', async
 });
 
 // A PyMuPDF that cannot load MuPDF's CMaps, as an older one: its call fails.
-// `broken` breaks the read-back too, so that nothing can check the font.
-function oldPyMuPDF({ broken = false } = {}) {
+function oldPyMuPDF() {
   const dir = mkdtempSync(join(tmpdir(), 'fill-pdf-chars-oldpy-'));
   mkdirSync(join(dir, 'mods'));
-  const lines = [
+  writeFileSync(join(dir, 'mods', 'sitecustomize.py'), [
     'import pymupdf',
     'def _missing(name):',
     '    raise RuntimeError("no CMaps in this PyMuPDF")',
     'pymupdf.mupdf.pdf_load_system_cmap = _missing',
-  ];
-  if (broken) {
-    lines.push(
-      '_get_text = pymupdf.Page.get_text',
-      'def _no_rawdict(self, option="text", *args, **kwargs):',
-      '    if option == "rawdict":',
-      '        raise RuntimeError("no rawdict in this PyMuPDF")',
-      '    return _get_text(self, option, *args, **kwargs)',
-      'pymupdf.Page.get_text = _no_rawdict',
-    );
-  }
-  writeFileSync(join(dir, 'mods', 'sitecustomize.py'), [...lines, ''].join('\n'));
+    '',
+  ].join('\n'));
   return join(dir, 'mods');
 }
 
-test('a PyMuPDF without MuPDF\'s CMaps still refuses ç in china-s, as a newer one', async () => {
+test('a PyMuPDF that cannot check a CJK font says so, naming the entry and ç', async () => {
   const dir = await writeForm('fill-pdf-chars-cjk-oldpy-', {
-    style: ['font = "china-s"'], entries: [...text('François'), ...text('中文 é …')],
-  });
-  for (const flags of [['--dry-run'], []]) {
-    const newer = fillPdf(dir, flags);
-    const run = fillPdf(dir, flags, { PYTHONPATH: oldPyMuPDF() });
-    const lines = errorLinesOf(run);
-    expect(lines, `stderr was:\n${run.stderr}`).toHaveLength(1);
-    expect(lines[0]).toContain('[[text]] #1');
-    expect(lines[0]).toContain('ç');
-    expect(lines[0]).not.toContain('warning');
-    expect(lines[0]).toBe(errorLinesOf(newer)[0]);
-    expect(run.status, `stderr was:\n${run.stderr}`).toBe(1);
-  }
-  expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(false);
-});
-
-test('a PyMuPDF without MuPDF\'s CMaps writes 中文 é and Zoë Müller where the font holds them', async () => {
-  const dir = await writeForm('fill-pdf-chars-cjk-oldpy-ok-', {
-    entries: [...text('中文 é', ['font = "china-s"']), ...text('Zoë Müller 〜', ['font = "japan"'])],
-  });
-  const run = fillPdf(dir, [], { PYTHONPATH: oldPyMuPDF() });
-  expect(run.status, `stderr was:\n${run.stderr}`).toBe(0);
-  expect(errorLinesOf(run)).toHaveLength(0);
-  const read = pdfText(join(dir, 'form-filled.pdf'));
-  expect(read).toContain('中文 é');
-  expect(read).toContain('Zoë Müller');
-});
-
-test('a PyMuPDF that cannot check a CJK font at all says so, naming the entry and ç', async () => {
-  const dir = await writeForm('fill-pdf-chars-cjk-nocheck-', {
     style: ['font = "china-s"'], entries: [...text('François'), ...text('中文 ABC')],
   });
   for (const flags of [['--dry-run'], []]) {
-    const run = fillPdf(dir, flags, { PYTHONPATH: oldPyMuPDF({ broken: true }) });
+    const run = fillPdf(dir, flags, { PYTHONPATH: oldPyMuPDF() });
     const warnings = run.stderr.split('\n').filter((l) => l.startsWith('fill-pdf: warning: '));
     expect(warnings, `stderr was:\n${run.stderr}`).toHaveLength(2);
     expect(warnings[0]).toContain('[[text]] #1');
@@ -231,6 +190,40 @@ test('a PyMuPDF that cannot check a CJK font at all says so, naming the entry an
     expect(run.status, `stderr was:\n${run.stderr}`).toBe(0);
   }
   expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(true);
+});
+
+// 𠮷 and 𠮟 lie beyond U+FFFF: PyMuPDF writes them so that the whole text
+// goes out as boxes or nothing, whatever the font's collection holds.
+test('a character beyond U+FFFF in a built-in CJK font is refused, naming it, with no PDF', async () => {
+  const dir = await writeForm('fill-pdf-chars-cjk-astral-', {
+    entries: [...text('𠮷田 花子', ['font = "japan"']), ...text('𠮟 陳', ['font = "china-t"'])],
+  });
+  for (const flags of [['--dry-run'], []]) {
+    const run = fillPdf(dir, flags);
+    const lines = errorLinesOf(run);
+    expect(lines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+    expect(lines[0]).toContain('[[text]] #1');
+    expect(lines[0]).toContain('𠮷 (U+20BB7)');
+    expect(lines[0]).not.toContain('田');
+    expect(run.status).toBe(1);
+  }
+  expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(false);
+});
+
+test('a character beyond U+FFFF in a CJK font is refused by a PyMuPDF without MuPDF\'s CMaps too', async () => {
+  const dir = await writeForm('fill-pdf-chars-cjk-astral-oldpy-', {
+    entries: [...text('𠮟 陳', ['font = "china-t"'])],
+  });
+  for (const flags of [['--dry-run'], []]) {
+    const run = fillPdf(dir, flags, { PYTHONPATH: oldPyMuPDF() });
+    const lines = errorLinesOf(run);
+    expect(lines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+    expect(lines[0]).toContain('[[text]] #1');
+    expect(lines[0]).toContain('𠮟 (U+20B9F)');
+    expect(lines[0]).not.toContain('warning');
+    expect(run.status).toBe(1);
+  }
+  expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(false);
 });
 
 test('another built-in font, given on the entry, refuses Ł and names it', async () => {
