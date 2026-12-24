@@ -181,35 +181,59 @@ def text_chars(value, spaces=True):
     return found
 
 
-# The characters a built-in CJK font was seen to write, or to lose, by
-# font name: each is tried once a run.
-_CJK_PROBED = {}
+# The encoding CMap of each built-in CJK font, by font name: loaded once a
+# run.
+_CJK_CMAPS = {}
+
+
+def cjk_cmap(fitz, name):
+    """The encoding CMap PyMuPDF writes built-in CJK font `name` with, or
+    None where this PyMuPDF does not give MuPDF's CMaps.
+
+    It is read off a scratch page, as PyMuPDF names it (UniGB-UTF16-H for
+    china-s…), then loaded from the CMaps MuPDF carries.
+    """
+    if name not in _CJK_CMAPS:
+        cmap = None
+        mupdf = getattr(fitz, "mupdf", None)
+        scratch = fitz.open()
+        try:
+            page = scratch.new_page()
+            page.insert_text(fitz.Point(10, 10), "A", fontname=name)
+            kind, encoding = scratch.xref_get_key(page.get_fonts()[0][0],
+                                                  "Encoding")
+            if mupdf is not None and kind == "name":
+                cmap = mupdf.pdf_load_system_cmap(encoding.lstrip("/"))
+        except Exception:  # an older PyMuPDF: the font is left unchecked
+            cmap = None
+        finally:
+            scratch.close()
+        _CJK_CMAPS[name] = cmap
+    return _CJK_CMAPS[name]
 
 
 def cjk_lost_chars(fitz, name, chars):
     """The characters of `chars` that built-in CJK font `name` leaves out.
 
-    PyMuPDF writes such a font as a CID font of the reader's, through the
-    character collection of its language (Adobe-GB1, -CNS1, -Japan1,
-    -Korea1): a character that collection lacks (ç in china-s, ë in korea)
-    goes out as a gap or a box, silently. MuPDF does not say which ones,
-    so each character is written once on a scratch page and read back: one
-    that does not come back is lost.
+    PyMuPDF writes such a font as a CID font of the reader's, each
+    character as its UTF-16 code, which the font's encoding CMap turns
+    into a CID of the character collection of its language (Adobe-GB1,
+    -CNS1, -Japan1, -Korea1). A character that collection lacks (ç in
+    china-s, ë in korea) has no CID: it goes out as a gap or a box,
+    silently. Any other prints, whatever text a reader extracts for it (〜
+    in japan reads back as ～, the look-alike of the same CID), and however
+    long the text is.
     """
-    probed = _CJK_PROBED.setdefault(name, {})
-    todo = [c for c in chars if c not in probed]
-    if todo:
-        scratch = fitz.open()
-        try:
-            page = scratch.new_page()
-            page.insert_text(fitz.Point(10, 10), "\n".join(todo),
-                             fontname=name, fontsize=1)
-            back = set(page.get_text())
-        finally:
-            scratch.close()
-        for char in todo:
-            probed[char] = char in back
-    return [c for c in chars if not probed[c]]
+    cmap = cjk_cmap(fitz, name)
+    if cmap is None:
+        return []
+    lost = []
+    for char in chars:
+        code = int.from_bytes(char.encode("utf-16-be", "surrogatepass"),
+                              "big")
+        if fitz.mupdf.pdf_lookup_cmap(cmap, code) <= 0:
+            lost.append(char)
+    return lost
 
 
 def unwritable_chars(value, fargs, fitz):

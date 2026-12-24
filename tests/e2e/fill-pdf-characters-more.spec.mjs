@@ -91,6 +91,38 @@ test('a built-in CJK font refuses the letters its collection lacks', async () =>
   expect(run.status).toBe(1);
 });
 
+test('a CJK font writes what reads back as a look-alike: 〜 – in japan, … • in china-s', async () => {
+  const dir = await writeForm('fill-pdf-chars-cjk-alike-', {
+    entries: [
+      ...text('受付 9:00〜17:00（土日–祝）', ['font = "japan"']),
+      ...text('等等…•', ['font = "china-s"']),
+    ],
+  });
+  const dry = fillPdf(dir, ['--dry-run']);
+  expect(dry.status, `stderr was:\n${dry.stderr}`).toBe(0);
+  const run = fillPdf(dir);
+  expect(run.status, `stderr was:\n${run.stderr}`).toBe(0);
+  expect(errorLinesOf(run)).toHaveLength(0);
+  expect(pdfText(join(dir, 'form-filled.pdf'))).toContain('受付 9:00');
+});
+
+test('a long text of common characters in china-s is written whole', async () => {
+  // The first 650 characters of GB2312, its most common ones.
+  const codes = [];
+  for (let row = 0xB0; row <= 0xB6; row += 1) {
+    for (let cell = 0xA1; cell <= 0xFE; cell += 1) codes.push(row, cell);
+  }
+  const long = [...new TextDecoder('gbk').decode(Buffer.from(codes))].slice(0, 650).join('');
+  expect(new Set(long).size).toBe(650);
+  const dir = await writeForm('fill-pdf-chars-cjk-long-', {
+    entries: text(long, ['font = "china-s"', 'size = 4']),
+  });
+  const run = fillPdf(dir);
+  expect(run.status, `stderr was:\n${run.stderr}`).toBe(0);
+  expect(errorLinesOf(run)).toHaveLength(0);
+  expect(pdfText(join(dir, 'form-filled.pdf')).replace(/\s/g, '')).toContain(long.slice(0, 100));
+});
+
 test('korea refuses both ë and ü in Zoë Müller, and writes no PDF', async () => {
   const dir = await writeForm('fill-pdf-chars-korea-', {
     style: ['font = "korea"'], entries: text('Zoë Müller'),

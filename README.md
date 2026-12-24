@@ -184,7 +184,9 @@ that holds those characters (DejaVu Sans does), under `[style]` or on the entry.
 A built-in CJK font (`china-s`, `china-t`, `korea`…) writes only the letters
 of its own language's character set: `ç`, `ß` or `ř` in `china-s`, `ë` or `ü`
 in `korea`, would be left out as a gap or a box, so they are refused too
-(`japan` holds the Western accents). A font file is refused a character it has
+(`japan` holds the Western accents). A character the set holds is written,
+however long the text, even where a reader copies it back as a look-alike
+(`〜` in `japan`, `…` in `china-s`). A font file is refused a character it has
 no glyph for (`中` in DejaVu Sans). Without PyMuPDF only these things wait for
 the real run: whether each page exists in the PDF, a font name outside the
 built-in ones (it may name a font the PDF's page already holds), and the
