@@ -254,7 +254,34 @@ def open_pdf(fitz, path):
     if not doc.is_pdf:
         doc.close()
         die(f"{path} is not a PDF")
+    # A PDF locked by a user password opens, but closed: any page read
+    # afterwards raises "document closed or encrypted". One with only an
+    # owner password (editing restricted) opens unlocked and is filled.
+    if doc.needs_pass:
+        doc.close()
+        die(f"{path} needs a password to open: unlock it first "
+            "(save a copy without its password), then use that copy")
     return doc
+
+
+def check_image(fitz, path, where):
+    """Die naming `where` and `path` unless PyMuPDF can place the image.
+
+    The image is laid on a page of a scratch document, the way it will be
+    on the real one, so a dry run refuses what the real run would fail on
+    (an SVG, an empty or a corrupt file). Without PyMuPDF it is left to
+    the real run.
+    """
+    if fitz is None:
+        return
+    scratch = fitz.open()
+    try:
+        scratch.new_page().insert_image(fitz.Rect(0, 0, 100, 100),
+                                        filename=str(path))
+    except Exception as exc:  # PyMuPDF's error classes vary by version
+        die(f"{where}: cannot read the image {path}: {exc}")
+    finally:
+        scratch.close()
 
 
 def unsafe_name(name):
@@ -596,9 +623,13 @@ def main():
         require(entry, ("rect", "file"), "image", index)
         rect = check_rect(entry, "image", index)
         check_numbers(entry, ("z",), "image", index)
+        if not isinstance(entry["file"], str):
+            die(f"[[image]] #{index}: 'file' must be a path "
+                f"(got {entry['file']!r})")
         picture = workdir / entry["file"]
         if not picture.is_file():
             die(f"[[image]] #{index}: file not found: {picture}")
+        check_image(fitz, picture, f"[[image]] #{index}")
         page = get_page(doc, entry, "image", index)
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 1, len(paint_ops), lambda
