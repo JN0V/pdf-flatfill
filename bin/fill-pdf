@@ -204,7 +204,7 @@ def cjk_cmap(fitz, name):
                                                   "Encoding")
             if mupdf is not None and kind == "name":
                 cmap = mupdf.pdf_load_system_cmap(encoding.lstrip("/"))
-        except Exception:  # an older PyMuPDF: the font is left unchecked
+        except Exception:  # an older PyMuPDF: check_chars says it is unchecked
             cmap = None
         finally:
             scratch.close()
@@ -223,10 +223,14 @@ def cjk_lost_chars(fitz, name, chars):
     silently. Any other prints, whatever text a reader extracts for it (〜
     in japan reads back as ～, the look-alike of the same CID), and however
     long the text is.
+
+    None where this PyMuPDF cannot load the CMap (one without `mupdf`, or
+    whose call fails): the characters are then left unchecked, and
+    check_chars says so.
     """
     cmap = cjk_cmap(fitz, name)
     if cmap is None:
-        return []
+        return None
     lost = []
     for char in chars:
         code = int.from_bytes(char.encode("utf-16-be", "surrogatepass"),
@@ -244,7 +248,8 @@ def unwritable_chars(value, fargs, fitz):
     needs no PyMuPDF, so a dry run without it checks this too. A built-in
     CJK font loses the characters its collection lacks, and a font file
     those it has no glyph for: both are checked with PyMuPDF only. A font
-    the page holds is left as it is.
+    the page holds is left as it is. None where a built-in CJK font cannot
+    be checked with this PyMuPDF.
     """
     if "fontfile" in fargs:
         if fitz is None:
@@ -266,9 +271,27 @@ def unwritable_chars(value, fargs, fitz):
     return []
 
 
+def warn(message):
+    print(f"fill-pdf: warning: {message}", file=sys.stderr)
+
+
 def check_chars(value, fargs, kind, index, key, fitz, font_name):
-    """Refuse a value holding characters its font cannot write."""
+    """Refuse a value holding characters its font cannot write.
+
+    Where a built-in CJK font cannot be checked (an older PyMuPDF), a value
+    holding characters past ASCII, which every CJK collection holds, is
+    let through with a warning naming them, never silently.
+    """
     chars = unwritable_chars(value, fargs, fitz)
+    if chars is None:
+        unsure = [c for c in text_chars(value, spaces=False) if ord(c) > 0x7F]
+        if unsure:
+            listed = ", ".join(f"{c} (U+{ord(c):04X})" for c in unsure)
+            warn(f"[[{kind}]] #{index}: '{key}' holds {listed}, which this "
+                 f"PyMuPDF cannot check against the built-in font "
+                 f"{fargs['fontname']!r}: one it lacks would print a gap or "
+                 "a box; look at the PDF, or install PyMuPDF 1.24 or newer")
+        return
     if not chars:
         return
     listed = ", ".join(f"{c} (U+{ord(c):04X})" for c in chars)

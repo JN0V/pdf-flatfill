@@ -187,7 +187,10 @@ in `korea`, would be left out as a gap or a box, so they are refused too
 (`japan` holds the Western accents). A character the set holds is written,
 however long the text, even where a reader copies it back as a look-alike
 (`〜` in `japan`, `…` in `china-s`). A font file is refused a character it has
-no glyph for (`中` in DejaVu Sans). Without PyMuPDF only these things wait for
+no glyph for (`中` in DejaVu Sans). A PyMuPDF older than 1.24 cannot check a
+CJK font: `fill-pdf` then writes the text with a `fill-pdf: warning:` line
+naming the characters past ASCII it could not check, so look at the PDF.
+Without PyMuPDF only these things wait for
 the real run: whether each page exists in the PDF, a font name outside the
 built-in ones (it may name a font the PDF's page already holds), and the
 characters of a CJK font or a font file.
