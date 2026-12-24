@@ -180,11 +180,15 @@ same one line, exit 1, as the real run. A built-in font (`helv`, `tiro`, `cour`,
 `zadb`…) writes only the characters up to U+00FF: `é`, `ü`, `ß` or `·` are
 fine, but `ř`, `Ł`, `œ`, `€`, `–`, `’`, `…` or a `✓` would print as a dot, so
 the text or mark holding one is refused, naming it. The way out is a `fontfile`
-that holds those characters (DejaVu Sans does), under `[style]` or on the entry;
-a font file and the built-in CJK fonts are never refused. Without PyMuPDF only
-two things wait for the real run: whether each page exists in the PDF, and a
-font name outside the built-in ones (it may name a font the PDF's page already
-holds).
+that holds those characters (DejaVu Sans does), under `[style]` or on the entry.
+A built-in CJK font (`china-s`, `china-t`, `korea`…) writes only the letters
+of its own language's character set: `ç`, `ß` or `ř` in `china-s`, `ë` or `ü`
+in `korea`, would be left out as a gap or a box, so they are refused too
+(`japan` holds the Western accents). A font file is refused a character it has
+no glyph for (`中` in DejaVu Sans). Without PyMuPDF only these things wait for
+the real run: whether each page exists in the PDF, a font name outside the
+built-in ones (it may name a font the PDF's page already holds), and the
+characters of a CJK font or a font file.
 
 ### Usage
 
