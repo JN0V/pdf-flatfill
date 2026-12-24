@@ -168,6 +168,39 @@ def known_font(name, fitz, page):
     return any(f[4] == bare for f in page.get_fonts())
 
 
+def unwritable_chars(value, fargs):
+    """The characters of `value` the font of `fargs` would paint as a dot.
+
+    A built-in base-14 font is written by PyMuPDF one byte a character: any
+    character past U+00FF (ř, Ł, €, ’, ✓…) becomes a `·`, silently. A font
+    file, a CJK font and a font the page holds are written otherwise and
+    take them. Needs no PyMuPDF, so a dry run without it checks this too.
+    """
+    if "fontfile" in fargs:
+        return []
+    name = fargs.get("fontname")
+    bare = name[1:] if isinstance(name, str) and name.startswith("/") else name
+    if not isinstance(bare, str) or bare.lower() not in BASE14_FONTS:
+        return []
+    texts = value if isinstance(value, list) else [value]
+    found = []
+    for text in texts:
+        for char in str(text):
+            if ord(char) > 0xFF and char not in found:
+                found.append(char)
+    return found
+
+
+def check_chars(value, fargs, kind, index, key):
+    """Refuse a value holding characters its built-in font cannot write."""
+    chars = unwritable_chars(value, fargs)
+    if chars:
+        listed = ", ".join(f"{c} (U+{ord(c):04X})" for c in chars)
+        die(f"[[{kind}]] #{index}: '{key}' holds {listed}, which the built-in "
+            f"font {fargs['fontname']!r} cannot write (it would print a dot); "
+            "name a 'fontfile' that holds it")
+
+
 def unpack(args):
     """Recreate a description folder from a self-contained filled PDF.
 
@@ -524,6 +557,7 @@ def main():
         color = ink_of(entry, "text", index)
         page = get_page(doc, entry, "text", index)
         fargs = font_args(entry, "text", index, page)
+        check_chars(entry["text"], fargs, "text", index, "text")
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 3, len(paint_ops), lambda
                 page=page, entry=entry, fargs=fargs, size=size, color=color:
@@ -546,6 +580,7 @@ def main():
         color = ink_of(entry, "check", index)
         page = get_page(doc, entry, "check", index)
         fargs = font_args(entry, "check", index, page)
+        check_chars(mark, fargs, "check", index, "mark")
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 2, len(paint_ops), lambda
                 page=page, entry=entry, fargs=fargs, mark=mark, size=size,
