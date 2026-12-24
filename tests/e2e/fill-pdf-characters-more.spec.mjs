@@ -78,11 +78,51 @@ test('a · the person wrote, and Latin-1 accents, are written in the default fon
   expect(pdfText(join(dir, 'form-filled.pdf'))).toContain('Jean·Luc Straße');
 });
 
-test('a built-in CJK font is never refused for these characters', async () => {
+test('a built-in CJK font refuses the letters its collection lacks', async () => {
   const dir = await writeForm('fill-pdf-chars-cjk-', {
     style: ['font = "china-s"'], entries: text('Dvořák, 12 €'),
   });
   const run = fillPdf(dir, ['--dry-run']);
+  const lines = errorLinesOf(run);
+  expect(lines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+  expect(lines[0]).toContain('[[text]] #1');
+  expect(lines[0]).toContain('ř');
+  expect(lines[0]).not.toContain('€');
+  expect(run.status).toBe(1);
+});
+
+test('korea refuses both ë and ü in Zoë Müller, and writes no PDF', async () => {
+  const dir = await writeForm('fill-pdf-chars-korea-', {
+    style: ['font = "korea"'], entries: text('Zoë Müller'),
+  });
+  const run = fillPdf(dir);
+  const lines = errorLinesOf(run);
+  expect(lines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+  expect(lines[0]).toContain('[[text]] #1');
+  expect(lines[0]).toContain('ë');
+  expect(lines[0]).toContain('ü');
+  expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(false);
+  expect(run.status).toBe(1);
+});
+
+test('a mark in a CJK font is checked too', async () => {
+  const dir = await writeForm('fill-pdf-chars-cjk-mark-', {
+    entries: ['[[check]]', 'page = 1', 'x = 50', 'y = 50', 'font = "china-t"', 'mark = "ß"', ''],
+  });
+  const run = fillPdf(dir, ['--dry-run']);
+  const lines = errorLinesOf(run);
+  expect(lines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+  expect(lines[0]).toContain('[[check]] #1');
+  expect(lines[0]).toContain('ß');
+  expect(run.status).toBe(1);
+});
+
+test('the dry run without PyMuPDF leaves a CJK font unchecked, as before', async () => {
+  const dir = await writeForm('fill-pdf-chars-cjk-nopy-', {
+    style: ['font = "china-s"'], entries: text('François'),
+  });
+  const run = fillPdf(dir, ['--dry-run'], { PYTHONPATH: hiddenPyMuPDF() });
+  expect(run.stdout).toContain('PyMuPDF missing');
   expect(run.status, `stderr was:\n${run.stderr}`).toBe(0);
   expect(errorLinesOf(run)).toHaveLength(0);
 });
