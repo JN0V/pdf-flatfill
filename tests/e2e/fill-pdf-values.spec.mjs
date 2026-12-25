@@ -233,3 +233,24 @@ test('a mask and an image with rects given as two ordered corners still write th
   expect(run.stdout).toContain('Written:');
   expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(true);
 });
+
+// The shape rule beyond [text]: [style] is one table and each of check,
+// image and mask a list of tables; any other bracket or value is one line
+// naming the key, in the dry run and the real run alike, and no PDF.
+test('a wrong bracket or value on style, check, image or mask is one line naming the key', async () => {
+  const cases = [
+    { entry: ['[[style]]', 'size = 11', '', '[[text]]', 'page = 1', 'x = 100', 'y = 100', 'text = "a"'], words: ['[style]', 'bracket'] },
+    { entry: ['style = [5]', '', '[[text]]', 'page = 1', 'x = 100', 'y = 100', 'text = "a"'], words: ['style', 'table'] },
+    { entry: ['[check]', 'page = 1', 'x = 100', 'y = 100'], words: ['[[check]]', 'bracket'] },
+    { entry: ['image = "a.png"'], words: ["'image'", 'table'] },
+    { entry: ['mask = [{ page = 1, rect = [0, 0, 10, 10] }, 5]'], words: ["'mask'", '#2', 'table'] },
+  ];
+  for (const c of cases) {
+    const dir = await writeForm('fill-pdf-shape-', c);
+    const dry = expectRefused(fillPdf(dir, ['--dry-run']), ...c.words);
+    expect(dry).not.toMatch(/missing/);
+    const real = expectRefused(fillPdf(dir), ...c.words);
+    expect(real).toBe(dry);
+    expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(false);
+  }
+});
