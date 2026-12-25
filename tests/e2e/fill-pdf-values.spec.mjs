@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PNG_BYTES } from './fixtures.mjs';
 
 const FILL_PDF = new URL('../../bin/fill-pdf', import.meta.url).pathname;
 
@@ -131,5 +132,104 @@ test('a font named as one the page already holds still writes the PDF', async ()
   ].join('\n'));
   const run = fillPdf(dir);
   expect(run.status, `stderr was:\n${run.stderr}`).toBe(0);
+  expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(true);
+});
+
+// A description with one [[image]] of a real PNG (sig.png beside it) at `rect`.
+async function writeImageForm(prefix, rect, more = []) {
+  const dir = await writeForm(prefix, {
+    entry: [...more, '[[image]]', 'page = 1', `rect = [${rect.join(', ')}]`, 'file = "sig.png"'],
+  });
+  writeFileSync(join(dir, 'sig.png'), PNG_BYTES);
+  return dir;
+}
+
+// Image rects whose second corner is not right of and below the first:
+// the issue's width and height (both reversed), a second corner only
+// left of the first (y in order), and a flat one (x0 == x1), since the
+// check is strictly x0 < x1 and y0 < y1.
+const BAD_IMAGE_RECTS = [
+  [395, 395, 130, 40],
+  [395, 395, 130, 435],
+  [395, 395, 395, 435],
+];
+
+// Image, width and height in place of a corner.
+// Given an [[image]] with rect = [395, 395, 130, 40] (a width and a
+//   height where the second corner should be), its PNG readable; and
+//   so too a rect whose second corner is only left of the first, or at
+//   the same x,
+// When the person runs the dry run,
+// Then it exits 1 with one line naming [[image]] #1 and rect, no traceback.
+// Clauses: the rect given so (the setup); exit 1 (status); one line
+// (exactly one fill-pdf: line); naming [[image]] #1 and rect (both in
+// that line); no traceback (no Traceback in the output); x checked
+// as well as y (the x-only case); strictly (the flat case).
+// Cheapest wrong change: checking only y0 < y1, or x0 <= x1 — caught
+// by the x-only and the flat rects.
+test('an image rect giving a width and a height in place of the second corner is refused by the dry run', async () => {
+  for (const rect of BAD_IMAGE_RECTS) {
+    const dir = await writeImageForm('fill-pdf-image-rect-dry-', rect);
+    const run = fillPdf(dir, ['--dry-run']);
+    expectRefused(run, '[[image]] #1', 'rect');
+  }
+});
+
+// Same image, real run.
+// Given the same description (and the x-only and flat rects),
+// When the person runs fill-pdf without --dry-run,
+// Then it prints the same one line as the dry run, exits 1, writes no PDF.
+// Clauses: same line (equal to the dry run's line); exit 1 and one line
+// naming [[image]] #1 and rect, no traceback (expectRefused); no PDF
+// (form-filled.pdf absent).
+// Cheapest wrong change: a refusal only at paint time with another
+// message — caught by the line compared to the dry run's; a y-only
+// check — caught by the x-only rect.
+test('the same image rect is refused by the real run with the same line, and no PDF is written', async () => {
+  for (const rect of BAD_IMAGE_RECTS) {
+    const dir = await writeImageForm('fill-pdf-image-rect-real-', rect);
+    const dry = expectRefused(fillPdf(dir, ['--dry-run']), '[[image]] #1', 'rect');
+    const real = expectRefused(fillPdf(dir), '[[image]] #1', 'rect');
+    expect(real).toBe(dry);
+    expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(false);
+  }
+});
+
+// Mask upside down.
+// Given a [[mask]] with rect = [75, 218, 165, 18] (second corner above
+//   the first); and so too [240, 218, 75, 236] (second corner only
+//   left of the first),
+// When the person runs the dry run or the real run,
+// Then each exits 1 with one line naming [[mask]] #1 and rect.
+// Clauses: dry run refused (first expectRefused); real run refused
+// (second expectRefused); each with exit 1, one line, [[mask]] #1 and
+// rect, no traceback; x checked as well as y (the x-only rect).
+// Cheapest wrong change: reordering the corners silently — exits 0,
+// red; a y-only check — caught by the x-only rect.
+test('an upside-down mask rect is refused by the dry run and the real run', async () => {
+  for (const rect of ['[75, 218, 165, 18]', '[240, 218, 75, 236]']) {
+    const dir = await writeForm('fill-pdf-mask-rect-', {
+      entry: ['[[mask]]', 'page = 1', `rect = ${rect}`],
+    });
+    expectRefused(fillPdf(dir, ['--dry-run']), '[[mask]] #1', 'rect');
+    expectRefused(fillPdf(dir), '[[mask]] #1', 'rect');
+    expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(false);
+  }
+});
+
+// Correct rect unchanged (kept as today).
+// Given a [[mask]] with rect = [75, 218, 240, 236] and an [[image]] with
+//   rect = [395, 395, 525, 435],
+// When the person runs fill-pdf,
+// Then the PDF is written as today.
+// Clauses: exit 0 (status); the PDF written (form-filled.pdf exists, and
+// the run says Written).
+// Cheapest wrong change: refusing every rect — caught by the status.
+test('a mask and an image with rects given as two ordered corners still write the PDF', async () => {
+  const dir = await writeImageForm('fill-pdf-rect-ok-', [395, 395, 525, 435],
+    ['[[mask]]', 'page = 1', 'rect = [75, 218, 240, 236]', '']);
+  const run = fillPdf(dir);
+  expect(run.status, `stderr was:\n${run.stderr}`).toBe(0);
+  expect(run.stdout).toContain('Written:');
   expect(existsSync(join(dir, 'form-filled.pdf'))).toBe(true);
 });
