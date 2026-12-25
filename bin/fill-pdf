@@ -114,6 +114,12 @@ def check_rect(entry, kind, index):
         die(f"[[{kind}]] #{index}: 'rect' expects 4 values (x0, y0, x1, y1)")
     if not all(is_number(v) for v in rect):
         die(f"[[{kind}]] #{index}: 'rect' values must be numbers (got {rect!r})")
+    # Two corners, top left then bottom right. Never reordered silently: a
+    # width and a height read as a corner would land at the wrong place.
+    x0, y0, x1, y1 = rect
+    if not (x0 < x1 and y0 < y1):
+        die(f"[[{kind}]] #{index}: 'rect' expects the top-left corner, then "
+            f"the bottom-right one (x0 < x1, y0 < y1; got {rect!r})")
     return rect
 
 
