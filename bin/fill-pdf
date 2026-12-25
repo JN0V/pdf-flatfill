@@ -290,6 +290,50 @@ def warn(message):
     print(f"fill-pdf: warning: {message}", file=sys.stderr)
 
 
+def page_box(page):
+    """The page's width and height, as a description's positions read it.
+
+    The unrotated box: PyMuPDF places a point or a rect on the page as it is
+    stored, origin at the top left, whatever its /Rotate. page.rect would
+    give the turned size, and warn about a point that shows on the page.
+    """
+    box = page.cropbox
+    return box.width, box.height
+
+
+def size_text(page, width, height):
+    return f"page {page.number + 1} ({width:g} x {height:g} pt)"
+
+
+def warn_point_outside(entry, kind, index, page):
+    """Warn when the (x, y) point of a text or a check mark is off the page.
+
+    The point decides, not the ink: a long text starting inside the page and
+    running past its edge is the writer's to look at, not a wrong unit.
+    Without PyMuPDF (page None) the page's size is unknown: nothing to say.
+    """
+    if page is None:
+        return
+    width, height = page_box(page)
+    off = [f"{key} = {entry[key]}" for key, limit in (("x", width), ("y", height))
+           if not 0 <= entry[key] <= limit]
+    if off:
+        warn(f"[[{kind}]] #{index}: {', '.join(off)} is outside "
+             f"{size_text(page, width, height)}")
+
+
+def warn_rect_outside(rect, kind, index, page):
+    """Warn when a rect lies wholly off the page. One crossing its edge is
+    left alone: covering up to the edge is a normal use."""
+    if page is None:
+        return
+    width, height = page_box(page)
+    x0, y0, x1, y1 = rect
+    if x1 <= 0 or y1 <= 0 or x0 >= width or y0 >= height:
+        warn(f"[[{kind}]] #{index}: 'rect' {rect} is outside "
+             f"{size_text(page, width, height)}")
+
+
 def check_chars(value, fargs, kind, index, key, fitz, font_name):
     """Refuse a value holding characters its font cannot write.
 
@@ -688,6 +732,7 @@ def main():
                             "3 values (r, g, b)")
         check_numbers(entry, ("z",), "mask", index)
         page = get_page(doc, entry, "mask", index)
+        warn_rect_outside(rect, "mask", index, page)
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 0, len(paint_ops), lambda
                 page=page, rect=rect, color=color: page.draw_rect(
@@ -704,6 +749,7 @@ def main():
         size = size_of(entry, "text", index)
         color = ink_of(entry, "text", index)
         page = get_page(doc, entry, "text", index)
+        warn_point_outside(entry, "text", index, page)
         fargs = font_args(entry, "text", index, page)
         check_chars(entry["text"], fargs, "text", index, "text", fitz,
                     entry.get("fontfile", base_fontfile))
@@ -728,6 +774,7 @@ def main():
         size = size_of(entry, "check", index)
         color = ink_of(entry, "check", index)
         page = get_page(doc, entry, "check", index)
+        warn_point_outside(entry, "check", index, page)
         fargs = font_args(entry, "check", index, page)
         check_chars(mark, fargs, "check", index, "mark", fitz,
                     entry.get("fontfile", base_fontfile))
@@ -754,6 +801,7 @@ def main():
             die(f"[[image]] #{index}: file not found: {picture}")
         check_image(fitz, picture, f"[[image]] #{index}")
         page = get_page(doc, entry, "image", index)
+        warn_rect_outside(rect, "image", index, page)
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 1, len(paint_ops), lambda
                 page=page, rect=rect, picture=picture, entry=entry: page.insert_image(
