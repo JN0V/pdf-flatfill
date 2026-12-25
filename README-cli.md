@@ -79,6 +79,16 @@ A PyMuPDF older than 1.23.9 cannot check the other characters of a CJK font:
 `fill-pdf` then writes the text with a `fill-pdf: warning:` line naming the
 characters past ASCII it could not check, so look at the PDF.
 
+The dry run, and the real run alike, also warn about an entry that lands
+outside the page — a position in millimetres, or taken from a page of another
+size — with a line such as `fill-pdf: warning: [[text]] #1: y = 900 is outside
+page 1 (595 x 842 pt)`. It is a warning, not a refusal: the exit code stays 0
+and the real run still writes the PDF. For a text or a check mark the (x, y)
+point decides, even if the text then runs past the edge; an image or a mask is
+warned about only when its `rect` lies wholly outside, since covering up to the
+edge is a normal use. The page's size is read unrotated, as positions are
+given. It needs PyMuPDF to read the page's size: without it, no such warning.
+
 Without PyMuPDF only these things wait for the real run: whether each page
 exists in the PDF, a font name outside the built-in ones (it may name a font
 the PDF's page already holds), and the characters of a CJK font or a font file.
