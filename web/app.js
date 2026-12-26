@@ -1806,8 +1806,20 @@ function withoutDeadObjectStreams(bytes) {
 // `at` takes such a point to the page's own space; `rotate` turns what is
 // drawn there so it reads upright on the shown page. A rectangle or an image
 // is anchored at its bottom-left corner as shown.
+// The visible area is the part of the CropBox inside the MediaBox, as the
+// PDF standard says and pdf.js (the editor) shows it; with no overlap at
+// all, pdf.js falls back on the MediaBox, and so does this.
 function shownPageSpace(page) {
-  const { x: bx, y: by, width: bw, height: bh } = page.getCropBox();
+  const box = ({ x, y, width, height }) => [
+    Math.min(x, x + width), Math.min(y, y + height),
+    Math.max(x, x + width), Math.max(y, y + height),
+  ];
+  const media = box(page.getMediaBox());
+  const crop = box(page.getCropBox());
+  const x0 = Math.max(media[0], crop[0]), y0 = Math.max(media[1], crop[1]);
+  const x1 = Math.min(media[2], crop[2]), y1 = Math.min(media[3], crop[3]);
+  const [vx0, vy0, vx1, vy1] = x0 < x1 && y0 < y1 ? [x0, y0, x1, y1] : media;
+  const bx = vx0, by = vy0, bw = vx1 - vx0, bh = vy1 - vy0;
   const angle = ((page.getRotation().angle % 360) + 360) % 360;
   const at = {
     0: (x, y) => ({ x: bx + x, y: by + bh - y }),
