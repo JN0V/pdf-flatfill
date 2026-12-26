@@ -95,6 +95,9 @@ export const translations = {
     empty: 'Rien à poser : placez au moins un texte, une coche, une image ou un masque.',
     pageRange: 'Une entrée vise la page {page}, mais le PDF n’en a que {count}.',
     buildFailed: 'Impossible de générer le PDF : {msg}',
+    pdfProtected: '« {name} » est protégé contre les modifications : rien ne peut y être écrit ici. Enregistrez-en une copie non protégée — l’imprimer dans un nouveau PDF depuis un lecteur PDF suffit — ou remplissez-le avec la commande fill-pdf.',
+    pdfLocked: '« {name} » demande un mot de passe à l’ouverture. Enregistrez-en une copie sans mot de passe, puis ouvrez cette copie.',
+    pdfUnreadable: '« {name} » ne s’ouvre pas comme un PDF.',
   },
   en: {
     helpTitle: 'Shortcuts',
@@ -164,6 +167,9 @@ export const translations = {
     empty: 'Nothing to place yet: add at least one text, check mark, image or cover.',
     pageRange: 'An entry targets page {page}, but the PDF only has {count}.',
     buildFailed: 'Could not generate the PDF: {msg}',
+    pdfProtected: '“{name}” is protected against changes, so nothing can be written on it here. Save an unprotected copy — printing it to a new PDF from a PDF viewer does it — or fill it with the fill-pdf command.',
+    pdfLocked: '“{name}” needs a password to open. Save a copy without its password, then open that copy.',
+    pdfUnreadable: '“{name}” cannot be opened as a PDF.',
   },
   de: {
     helpTitle: 'Tastenkürzel',
@@ -233,6 +239,9 @@ export const translations = {
     empty: 'Nichts zu platzieren: Fügen Sie mindestens einen Text, ein Häkchen, ein Bild oder eine Abdeckung hinzu.',
     pageRange: 'Ein Eintrag zielt auf Seite {page}, das PDF hat aber nur {count}.',
     buildFailed: 'Das PDF konnte nicht erzeugt werden: {msg}',
+    pdfProtected: '„{name}“ ist gegen Änderungen geschützt, daher kann hier nichts hineingeschrieben werden. Speichern Sie eine ungeschützte Kopie – das Drucken in ein neues PDF aus einem PDF-Viewer genügt – oder füllen Sie es mit dem Befehl fill-pdf aus.',
+    pdfLocked: '„{name}“ benötigt zum Öffnen ein Passwort. Speichern Sie eine Kopie ohne Passwort und öffnen Sie dann diese Kopie.',
+    pdfUnreadable: '„{name}“ lässt sich nicht als PDF öffnen.',
   },
   es: {
     helpTitle: 'Atajos',
@@ -302,6 +311,9 @@ export const translations = {
     empty: 'Nada que colocar: añade al menos un texto, una marca, una imagen o una cubierta.',
     pageRange: 'Una entrada apunta a la página {page}, pero el PDF solo tiene {count}.',
     buildFailed: 'No se pudo generar el PDF: {msg}',
+    pdfProtected: '«{name}» está protegido contra cambios, así que aquí no se puede escribir nada en él. Guarda una copia sin protección —basta con imprimirlo en un PDF nuevo desde un visor de PDF— o rellénalo con el comando fill-pdf.',
+    pdfLocked: '«{name}» necesita una contraseña para abrirse. Guarda una copia sin contraseña y abre esa copia.',
+    pdfUnreadable: '«{name}» no se puede abrir como PDF.',
   },
   it: {
     helpTitle: 'Scorciatoie',
@@ -371,6 +383,9 @@ export const translations = {
     empty: 'Niente da posizionare: aggiungi almeno un testo, una spunta, un’immagine o una copertura.',
     pageRange: 'Una voce punta alla pagina {page}, ma il PDF ne ha solo {count}.',
     buildFailed: 'Impossibile generare il PDF: {msg}',
+    pdfProtected: '«{name}» è protetto dalle modifiche, quindi qui non vi si può scrivere nulla. Salvane una copia non protetta — basta stamparlo in un nuovo PDF da un visualizzatore PDF — oppure compilalo con il comando fill-pdf.',
+    pdfLocked: '«{name}» richiede una password per essere aperto. Salvane una copia senza password, poi apri quella copia.',
+    pdfUnreadable: '«{name}» non può essere aperto come PDF.',
   },
   pt: {
     helpTitle: 'Atalhos',
@@ -440,6 +455,9 @@ export const translations = {
     empty: 'Nada a posicionar: adicione ao menos um texto, uma marca, uma imagem ou uma cobertura.',
     pageRange: 'Uma entrada aponta para a página {page}, mas o PDF só tem {count}.',
     buildFailed: 'Não foi possível gerar o PDF: {msg}',
+    pdfProtected: '“{name}” está protegido contra alterações, por isso nada pode ser escrito nele aqui. Guarde uma cópia sem proteção — imprimi-lo para um novo PDF a partir de um leitor de PDF resolve — ou preencha-o com o comando fill-pdf.',
+    pdfLocked: '“{name}” precisa de uma senha para abrir. Guarde uma cópia sem a senha e depois abra essa cópia.',
+    pdfUnreadable: '“{name}” não pode ser aberto como PDF.',
   },
   ru: {
     helpTitle: 'Горячие клавиши',
@@ -517,6 +535,9 @@ export const translations = {
     empty: 'Нечего размещать: добавьте хотя бы текст, галочку, изображение или закраску.',
     pageRange: 'Запись указывает на страницу {page}, но в PDF их только {count}.',
     buildFailed: 'Не удалось создать PDF: {msg}',
+    pdfProtected: '«{name}» защищён от изменений, поэтому здесь в него ничего нельзя записать. Сохраните незащищённую копию — достаточно напечатать его в новый PDF из программы просмотра PDF — или заполните его командой fill-pdf.',
+    pdfLocked: 'Для открытия «{name}» нужен пароль. Сохраните копию без пароля, затем откройте эту копию.',
+    pdfUnreadable: '«{name}» не удаётся открыть как PDF.',
   },
   zh: {
     helpTitle: '快捷键',
@@ -586,6 +607,9 @@ export const translations = {
     empty: '还没有内容：请至少添加一段文字、一个勾选、一张图片或一个遮盖。',
     pageRange: '有条目指向第 {page} 页，但 PDF 只有 {count} 页。',
     buildFailed: '无法生成 PDF：{msg}',
+    pdfProtected: '“{name}”受到防修改保护，无法在此写入任何内容。请保存一份未受保护的副本（在 PDF 阅读器中将其打印为新的 PDF 即可），或使用 fill-pdf 命令填写。',
+    pdfLocked: '“{name}”需要密码才能打开。请保存一份不带密码的副本，然后打开该副本。',
+    pdfUnreadable: '无法将“{name}”作为 PDF 打开。',
   },
   hi: {
     helpTitle: 'शॉर्टकट',
@@ -655,6 +679,9 @@ export const translations = {
     empty: 'रखने के लिए कुछ नहीं: कम से कम एक टेक्स्ट, चेक, चित्र या आवरण जोड़ें।',
     pageRange: 'एक प्रविष्टि पृष्ठ {page} की ओर इशारा करती है, पर PDF में केवल {count} पृष्ठ हैं।',
     buildFailed: 'PDF नहीं बनाया जा सका: {msg}',
+    pdfProtected: '“{name}” बदलावों से सुरक्षित है, इसलिए यहाँ इस पर कुछ नहीं लिखा जा सकता। इसकी एक असुरक्षित प्रति सहेजें — किसी PDF व्यूअर से इसे नए PDF में प्रिंट करना काफ़ी है — या इसे fill-pdf कमांड से भरें।',
+    pdfLocked: '“{name}” खोलने के लिए पासवर्ड चाहिए। इसकी बिना पासवर्ड वाली प्रति सहेजें, फिर वह प्रति खोलें।',
+    pdfUnreadable: '“{name}” PDF के रूप में नहीं खुल सकता।',
   },
   ar: {
     helpTitle: 'الاختصارات',
@@ -724,6 +751,9 @@ export const translations = {
     empty: 'لا شيء لوضعه: أضف نصًا أو علامة أو صورة أو تغطية واحدة على الأقل.',
     pageRange: 'إدخال يشير إلى الصفحة {page} لكن الملف يحوي {count} فقط.',
     buildFailed: 'تعذّر إنشاء ملف PDF: {msg}',
+    pdfProtected: '«{name}» محمي من التعديل، لذا لا يمكن كتابة أي شيء عليه هنا. احفظ نسخة غير محمية — تكفي طباعته إلى ملف PDF جديد من عارض PDF — أو املأه بالأمر fill-pdf.',
+    pdfLocked: 'يحتاج «{name}» إلى كلمة مرور لفتحه. احفظ نسخة منه بلا كلمة مرور، ثم افتح تلك النسخة.',
+    pdfUnreadable: 'تعذّر فتح «{name}» كملف PDF.',
   },
   bn: {
     helpTitle: 'শর্টকাট',
@@ -793,6 +823,9 @@ export const translations = {
     empty: 'বসানোর কিছু নেই: অন্তত একটি লেখা, টিক, ছবি বা আবরণ যোগ করুন।',
     pageRange: 'একটি এন্ট্রি পৃষ্ঠা {page} নির্দেশ করে, কিন্তু PDF-এ আছে মাত্র {count}টি।',
     buildFailed: 'PDF তৈরি করা গেল না: {msg}',
+    pdfProtected: '“{name}” পরিবর্তন থেকে সুরক্ষিত, তাই এখানে এতে কিছু লেখা যাবে না। এর একটি অসুরক্ষিত কপি সংরক্ষণ করুন — কোনো PDF ভিউয়ার থেকে নতুন PDF-এ প্রিন্ট করলেই হয় — অথবা fill-pdf কমান্ড দিয়ে এটি পূরণ করুন।',
+    pdfLocked: '“{name}” খুলতে পাসওয়ার্ড লাগে। পাসওয়ার্ড ছাড়া একটি কপি সংরক্ষণ করুন, তারপর সেই কপিটি খুলুন।',
+    pdfUnreadable: '“{name}” PDF হিসেবে খোলা যাচ্ছে না।',
   },
   ur: {
     helpTitle: 'شارٹ کٹس',
@@ -862,6 +895,9 @@ export const translations = {
     empty: 'رکھنے کو کچھ نہیں: کم از کم ایک متن، نشان، تصویر یا ماسک شامل کریں۔',
     pageRange: 'ایک اندراج صفحہ {page} کی طرف اشارہ کرتا ہے، مگر PDF میں صرف {count} صفحات ہیں۔',
     buildFailed: 'PDF نہیں بنایا جا سکا: {msg}',
+    pdfProtected: '“{name}” تبدیلیوں سے محفوظ ہے، اس لیے یہاں اس پر کچھ نہیں لکھا جا سکتا۔ اس کی ایک غیر محفوظ کاپی محفوظ کریں — کسی PDF ویوور سے اسے نئی PDF میں پرنٹ کرنا کافی ہے — یا اسے fill-pdf کمانڈ سے بھریں۔',
+    pdfLocked: '“{name}” کھولنے کے لیے پاس ورڈ درکار ہے۔ اس کی پاس ورڈ کے بغیر ایک کاپی محفوظ کریں، پھر وہ کاپی کھولیں۔',
+    pdfUnreadable: '“{name}” بطور PDF نہیں کھل سکتی۔',
   },
   id: {
     helpTitle: 'Pintasan',
@@ -931,6 +967,9 @@ export const translations = {
     empty: 'Belum ada yang diletakkan: tambahkan setidaknya satu teks, centang, gambar, atau penutup.',
     pageRange: 'Ada entri menunjuk halaman {page}, tetapi PDF hanya punya {count}.',
     buildFailed: 'PDF tidak dapat dibuat: {msg}',
+    pdfProtected: '“{name}” dilindungi dari perubahan, jadi tidak ada yang bisa ditulis di sini. Simpan salinan yang tidak dilindungi — mencetaknya ke PDF baru dari penampil PDF sudah cukup — atau isi dengan perintah fill-pdf.',
+    pdfLocked: '“{name}” memerlukan kata sandi untuk dibuka. Simpan salinan tanpa kata sandi, lalu buka salinan itu.',
+    pdfUnreadable: '“{name}” tidak dapat dibuka sebagai PDF.',
   },
   ja: {
     helpTitle: 'ショートカット',
@@ -1000,6 +1039,9 @@ export const translations = {
     empty: '配置するものがありません。テキスト・チェック・画像・目隠しを最低ひとつ追加してください。',
     pageRange: 'ページ {page} を指す項目がありますが、PDF は {count} ページしかありません。',
     buildFailed: 'PDF を生成できませんでした: {msg}',
+    pdfProtected: '「{name}」は変更から保護されているため、ここでは何も書き込めません。保護されていないコピーを保存してください（PDF ビューアーから新しい PDF に印刷すれば作れます）。または fill-pdf コマンドで記入してください。',
+    pdfLocked: '「{name}」を開くにはパスワードが必要です。パスワードなしのコピーを保存してから、そのコピーを開いてください。',
+    pdfUnreadable: '「{name}」は PDF として開けません。',
   },
   tr: {
     helpTitle: 'Kısayollar',
@@ -1069,6 +1111,9 @@ export const translations = {
     empty: 'Yerleştirilecek bir şey yok: en az bir metin, işaret, görsel veya örtü ekleyin.',
     pageRange: 'Bir girdi {page}. sayfayı gösteriyor ama PDF’de yalnızca {count} sayfa var.',
     buildFailed: 'PDF oluşturulamadı: {msg}',
+    pdfProtected: '“{name}” değişikliklere karşı korumalı, bu yüzden burada üzerine hiçbir şey yazılamaz. Korumasız bir kopyasını kaydedin — bir PDF görüntüleyiciden yeni bir PDF\'ye yazdırmak yeterli — ya da fill-pdf komutuyla doldurun.',
+    pdfLocked: '“{name}” açılmak için parola istiyor. Parolasız bir kopyasını kaydedin, ardından o kopyayı açın.',
+    pdfUnreadable: '“{name}” PDF olarak açılamıyor.',
   },
   vi: {
     helpTitle: 'Phím tắt',
@@ -1138,6 +1183,9 @@ export const translations = {
     empty: 'Chưa có gì để đặt: thêm ít nhất một chữ, dấu tích, hình hoặc vùng che.',
     pageRange: 'Một mục trỏ tới trang {page}, nhưng PDF chỉ có {count} trang.',
     buildFailed: 'Không thể tạo PDF: {msg}',
+    pdfProtected: '“{name}” được bảo vệ chống chỉnh sửa, nên không thể ghi gì lên nó ở đây. Hãy lưu một bản sao không được bảo vệ — in nó ra một PDF mới từ trình xem PDF là được — hoặc điền nó bằng lệnh fill-pdf.',
+    pdfLocked: '“{name}” cần mật khẩu để mở. Hãy lưu một bản sao không có mật khẩu, rồi mở bản sao đó.',
+    pdfUnreadable: 'Không thể mở “{name}” dưới dạng PDF.',
   },
 };
 

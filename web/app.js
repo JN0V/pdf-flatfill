@@ -299,15 +299,27 @@ async function handleFiles(files) {
   }
 
   if (pdf) {
-    state.pdfBytes = new Uint8Array(await pdf.arrayBuffer());
-    state.sourceName = pdf.name;
-    // pdf.js detaches the buffer it is given: it needs its own copy.
-    state.pdfDoc = await pdfjsLib.getDocument({ data: state.pdfBytes.slice() }).promise;
-    state.page = 1;
-    state.scale = 0; // recomputed on first render (fit to width)
+    // Everything is checked before the state is touched: a refused file
+    // leaves the form already open, its entries and its bytes, as it was.
+    const opened = await openPdf(pdf);
+    if (!opened) return;
     // A filled PDF that carries its description restores by itself — unless
     // a .toml was dropped alongside, which stays the explicit reference.
-    if (!toml) await restoreEmbedded();
+    const embedded = toml ? null : await findEmbedded(opened.doc);
+    const working = embedded ? embedded.working : opened;
+    if (await isProtected(working.bytes)) {
+      if (working !== opened) working.doc.destroy();
+      opened.doc.destroy();
+      alert(t('pdfProtected', { name: pdf.name }));
+      return;
+    }
+    state.pdfBytes = working.bytes;
+    state.sourceName = working.name;
+    state.pdfDoc = working.doc;
+    if (working !== opened) opened.doc.destroy();
+    state.page = 1;
+    state.scale = 0; // recomputed on first render (fit to width)
+    if (embedded) await restoreEmbedded(embedded);
   }
   if (toml) {
     try {
@@ -441,14 +453,45 @@ const ASSET_MIME = {
   woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf',
 };
 
-async function restoreEmbedded() {
-  const raw = await state.pdfDoc.getAttachments();
-  if (!raw) return;
+// The bytes, name and pdf.js document of a chosen PDF, or null once an
+// alert said why it cannot be opened: pdf.js asks a password (locked), or
+// fails to read it at all (not a PDF).
+async function openPdf(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try {
+    // pdf.js detaches the buffer it is given: it needs its own copy.
+    const doc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+    return { bytes, name: file.name, doc };
+  } catch (err) {
+    const locked = err?.name === 'PasswordException';
+    alert(t(locked ? 'pdfLocked' : 'pdfUnreadable', { name: file.name }));
+    return null;
+  }
+}
+
+// True when pdf-lib refuses the bytes as encrypted, the load buildPdf does:
+// nothing can be written into such a file. Any other failure is left to
+// generation, which reports it as today.
+async function isProtected(bytes) {
+  try {
+    await PDFLib.PDFDocument.load(withoutDeadObjectStreams(bytes));
+    return false;
+  } catch (err) {
+    return err instanceof PDFLib.EncryptedPDFError || /is encrypted/.test(err?.message ?? '');
+  }
+}
+
+// The description a PDF carries with its blank source, or null when its
+// attachments don't form that pair. Nothing of the state is touched: the
+// source still has to pass the checks before it becomes the working PDF.
+async function findEmbedded(doc) {
+  const raw = await doc.getAttachments();
+  if (!raw) return null;
   const files = Object.entries(raw)
     .map(([key, att]) => ({ name: att.filename ?? key, bytes: att.content }))
     .filter((f) => f.bytes);
   const toml = files.find((f) => /\.toml$/i.test(f.name));
-  if (!toml) return;
+  if (!toml) return null;
   let text, form;
   try {
     text = new TextDecoder().decode(toml.bytes);
@@ -456,13 +499,20 @@ async function restoreEmbedded() {
     // Checked before the working PDF is swapped: a broken embedded
     // description must leave the dropped file to open as a plain PDF.
     validateDescription(form);
-  } catch { return; }
+  } catch { return null; }
   const source = files.find((f) => f.name === form.source);
-  if (!source) return;
+  if (!source) return null;
+  let sourceDoc;
+  try {
+    sourceDoc = await pdfjsLib.getDocument({ data: source.bytes.slice() }).promise;
+  } catch { return null; }
+  return {
+    text, files, toml, source,
+    working: { bytes: source.bytes, name: source.name, doc: sourceDoc },
+  };
+}
 
-  state.pdfBytes = source.bytes;
-  state.sourceName = source.name;
-  state.pdfDoc = await pdfjsLib.getDocument({ data: state.pdfBytes.slice() }).promise;
+async function restoreEmbedded({ text, files, toml, source }) {
   loadDescription(text);
   for (const f of files) {
     if (f === toml || f === source) continue;
