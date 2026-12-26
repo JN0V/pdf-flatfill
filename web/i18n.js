@@ -97,6 +97,7 @@ export const translations = {
     buildFailed: 'Impossible de générer le PDF : {msg}',
     pdfProtected: '« {name} » est protégé contre les modifications : rien ne peut y être écrit ici. Enregistrez-en une copie non protégée — l’imprimer dans un nouveau PDF depuis un lecteur PDF suffit — ou remplissez-le avec la commande fill-pdf.',
     pdfLocked: '« {name} » demande un mot de passe à l’ouverture. Enregistrez-en une copie sans mot de passe, puis ouvrez cette copie.',
+    charUnwritable: '« {text} » : « {char} » ne peut pas être écrit en {font}. Choisissez une autre police pour ce texte : dans le menu des polices, « + Google Fonts… » ou « + Fichier de police… » en ajoute une qui le contient.',
     pdfUnreadable: '« {name} » ne s’ouvre pas comme un PDF.',
   },
   en: {
@@ -169,6 +170,7 @@ export const translations = {
     buildFailed: 'Could not generate the PDF: {msg}',
     pdfProtected: '“{name}” is protected against changes, so nothing can be written on it here. Save an unprotected copy — printing it to a new PDF from a PDF viewer does it — or fill it with the fill-pdf command.',
     pdfLocked: '“{name}” needs a password to open. Save a copy without its password, then open that copy.',
+    charUnwritable: '“{text}”: “{char}” cannot be written in {font}. Choose another font for this text: in the font menu, “+ Google Fonts…” or “+ Font file…” adds one that holds it.',
     pdfUnreadable: '“{name}” cannot be opened as a PDF.',
   },
   de: {
@@ -241,6 +243,7 @@ export const translations = {
     buildFailed: 'Das PDF konnte nicht erzeugt werden: {msg}',
     pdfProtected: '„{name}“ ist gegen Änderungen geschützt, daher kann hier nichts hineingeschrieben werden. Speichern Sie eine ungeschützte Kopie – das Drucken in ein neues PDF aus einem PDF-Viewer genügt – oder füllen Sie es mit dem Befehl fill-pdf aus.',
     pdfLocked: '„{name}“ benötigt zum Öffnen ein Passwort. Speichern Sie eine Kopie ohne Passwort und öffnen Sie dann diese Kopie.',
+    charUnwritable: '„{text}“: „{char}“ kann in {font} nicht geschrieben werden. Wählen Sie für diesen Text eine andere Schrift: Im Schriftmenü fügt „+ Google Fonts…“ oder „+ Schriftdatei…“ eine hinzu, die es enthält.',
     pdfUnreadable: '„{name}“ lässt sich nicht als PDF öffnen.',
   },
   es: {
@@ -313,6 +316,7 @@ export const translations = {
     buildFailed: 'No se pudo generar el PDF: {msg}',
     pdfProtected: '«{name}» está protegido contra cambios, así que aquí no se puede escribir nada en él. Guarda una copia sin protección —basta con imprimirlo en un PDF nuevo desde un visor de PDF— o rellénalo con el comando fill-pdf.',
     pdfLocked: '«{name}» necesita una contraseña para abrirse. Guarda una copia sin contraseña y abre esa copia.',
+    charUnwritable: '«{text}»: «{char}» no se puede escribir en {font}. Elige otra fuente para este texto: en el menú de fuentes, «+ Google Fonts…» o «+ Archivo de fuente…» añade una que lo contenga.',
     pdfUnreadable: '«{name}» no se puede abrir como PDF.',
   },
   it: {
@@ -385,6 +389,7 @@ export const translations = {
     buildFailed: 'Impossibile generare il PDF: {msg}',
     pdfProtected: '«{name}» è protetto dalle modifiche, quindi qui non vi si può scrivere nulla. Salvane una copia non protetta — basta stamparlo in un nuovo PDF da un visualizzatore PDF — oppure compilalo con il comando fill-pdf.',
     pdfLocked: '«{name}» richiede una password per essere aperto. Salvane una copia senza password, poi apri quella copia.',
+    charUnwritable: '«{text}»: «{char}» non può essere scritto in {font}. Scegli un altro carattere per questo testo: nel menu dei caratteri, «+ Google Fonts…» o «+ File di carattere…» ne aggiunge uno che lo contiene.',
     pdfUnreadable: '«{name}» non può essere aperto come PDF.',
   },
   pt: {
@@ -457,6 +462,7 @@ export const translations = {
     buildFailed: 'Não foi possível gerar o PDF: {msg}',
     pdfProtected: '“{name}” está protegido contra alterações, por isso nada pode ser escrito nele aqui. Guarde uma cópia sem proteção — imprimi-lo para um novo PDF a partir de um leitor de PDF resolve — ou preencha-o com o comando fill-pdf.',
     pdfLocked: '“{name}” precisa de uma senha para abrir. Guarde uma cópia sem a senha e depois abra essa cópia.',
+    charUnwritable: '“{text}”: “{char}” não pode ser escrito em {font}. Escolha outra fonte para este texto: no menu de fontes, “+ Google Fonts…” ou “+ Arquivo de fonte…” adiciona uma que o contenha.',
     pdfUnreadable: '“{name}” não pode ser aberto como PDF.',
   },
   ru: {
@@ -537,6 +543,7 @@ export const translations = {
     buildFailed: 'Не удалось создать PDF: {msg}',
     pdfProtected: '«{name}» защищён от изменений, поэтому здесь в него ничего нельзя записать. Сохраните незащищённую копию — достаточно напечатать его в новый PDF из программы просмотра PDF — или заполните его командой fill-pdf.',
     pdfLocked: 'Для открытия «{name}» нужен пароль. Сохраните копию без пароля, затем откройте эту копию.',
+    charUnwritable: '«{text}»: символ «{char}» нельзя написать шрифтом {font}. Выберите для этого текста другой шрифт: в меню шрифтов пункт «+ Google Fonts…» или «+ Файл шрифта…» добавит шрифт, в котором он есть.',
     pdfUnreadable: '«{name}» не удаётся открыть как PDF.',
   },
   zh: {
@@ -609,6 +616,7 @@ export const translations = {
     buildFailed: '无法生成 PDF：{msg}',
     pdfProtected: '“{name}”受到防修改保护，无法在此写入任何内容。请保存一份未受保护的副本（在 PDF 阅读器中将其打印为新的 PDF 即可），或使用 fill-pdf 命令填写。',
     pdfLocked: '“{name}”需要密码才能打开。请保存一份不带密码的副本，然后打开该副本。',
+    charUnwritable: '“{text}”：“{char}”无法用 {font} 写出。请为此文本选择其他字体：在字体菜单中，“+ Google Fonts…”或“+ 字体文件…”可添加包含该字符的字体。',
     pdfUnreadable: '无法将“{name}”作为 PDF 打开。',
   },
   hi: {
@@ -681,6 +689,7 @@ export const translations = {
     buildFailed: 'PDF नहीं बनाया जा सका: {msg}',
     pdfProtected: '“{name}” बदलावों से सुरक्षित है, इसलिए यहाँ इस पर कुछ नहीं लिखा जा सकता। इसकी एक असुरक्षित प्रति सहेजें — किसी PDF व्यूअर से इसे नए PDF में प्रिंट करना काफ़ी है — या इसे fill-pdf कमांड से भरें।',
     pdfLocked: '“{name}” खोलने के लिए पासवर्ड चाहिए। इसकी बिना पासवर्ड वाली प्रति सहेजें, फिर वह प्रति खोलें।',
+    charUnwritable: '“{text}”: “{char}” को {font} में नहीं लिखा जा सकता। इस पाठ के लिए कोई दूसरा फ़ॉन्ट चुनें: फ़ॉन्ट मेनू में “+ Google Fonts…” या “+ फ़ॉन्ट फ़ाइल…” ऐसा फ़ॉन्ट जोड़ता है जिसमें यह हो।',
     pdfUnreadable: '“{name}” PDF के रूप में नहीं खुल सकता।',
   },
   ar: {
@@ -753,6 +762,7 @@ export const translations = {
     buildFailed: 'تعذّر إنشاء ملف PDF: {msg}',
     pdfProtected: '«{name}» محمي من التعديل، لذا لا يمكن كتابة أي شيء عليه هنا. احفظ نسخة غير محمية — تكفي طباعته إلى ملف PDF جديد من عارض PDF — أو املأه بالأمر fill-pdf.',
     pdfLocked: 'يحتاج «{name}» إلى كلمة مرور لفتحه. احفظ نسخة منه بلا كلمة مرور، ثم افتح تلك النسخة.',
+    charUnwritable: '«{text}»: لا يمكن كتابة «{char}» بخط {font}. اختر خطًا آخر لهذا النص: في قائمة الخطوط، يضيف «+ Google Fonts…» أو «+ ملف خط…» خطًا يحتويه.',
     pdfUnreadable: 'تعذّر فتح «{name}» كملف PDF.',
   },
   bn: {
@@ -825,6 +835,7 @@ export const translations = {
     buildFailed: 'PDF তৈরি করা গেল না: {msg}',
     pdfProtected: '“{name}” পরিবর্তন থেকে সুরক্ষিত, তাই এখানে এতে কিছু লেখা যাবে না। এর একটি অসুরক্ষিত কপি সংরক্ষণ করুন — কোনো PDF ভিউয়ার থেকে নতুন PDF-এ প্রিন্ট করলেই হয় — অথবা fill-pdf কমান্ড দিয়ে এটি পূরণ করুন।',
     pdfLocked: '“{name}” খুলতে পাসওয়ার্ড লাগে। পাসওয়ার্ড ছাড়া একটি কপি সংরক্ষণ করুন, তারপর সেই কপিটি খুলুন।',
+    charUnwritable: '“{text}”: “{char}” {font} দিয়ে লেখা যায় না। এই লেখার জন্য অন্য একটি ফন্ট বেছে নিন: ফন্ট মেনুতে “+ Google Fonts…” বা “+ ফন্ট ফাইল…” এমন একটি ফন্ট যোগ করে যাতে এটি আছে।',
     pdfUnreadable: '“{name}” PDF হিসেবে খোলা যাচ্ছে না।',
   },
   ur: {
@@ -897,6 +908,7 @@ export const translations = {
     buildFailed: 'PDF نہیں بنایا جا سکا: {msg}',
     pdfProtected: '“{name}” تبدیلیوں سے محفوظ ہے، اس لیے یہاں اس پر کچھ نہیں لکھا جا سکتا۔ اس کی ایک غیر محفوظ کاپی محفوظ کریں — کسی PDF ویوور سے اسے نئی PDF میں پرنٹ کرنا کافی ہے — یا اسے fill-pdf کمانڈ سے بھریں۔',
     pdfLocked: '“{name}” کھولنے کے لیے پاس ورڈ درکار ہے۔ اس کی پاس ورڈ کے بغیر ایک کاپی محفوظ کریں، پھر وہ کاپی کھولیں۔',
+    charUnwritable: '“{text}”: “{char}” کو {font} میں نہیں لکھا جا سکتا۔ اس متن کے لیے کوئی اور فونٹ منتخب کریں: فونٹ مینو میں “+ Google Fonts…” یا “+ فونٹ فائل…” ایسا فونٹ شامل کرتا ہے جس میں یہ موجود ہو۔',
     pdfUnreadable: '“{name}” بطور PDF نہیں کھل سکتی۔',
   },
   id: {
@@ -969,6 +981,7 @@ export const translations = {
     buildFailed: 'PDF tidak dapat dibuat: {msg}',
     pdfProtected: '“{name}” dilindungi dari perubahan, jadi tidak ada yang bisa ditulis di sini. Simpan salinan yang tidak dilindungi — mencetaknya ke PDF baru dari penampil PDF sudah cukup — atau isi dengan perintah fill-pdf.',
     pdfLocked: '“{name}” memerlukan kata sandi untuk dibuka. Simpan salinan tanpa kata sandi, lalu buka salinan itu.',
+    charUnwritable: '“{text}”: “{char}” tidak dapat ditulis dengan {font}. Pilih fon lain untuk teks ini: di menu fon, “+ Google Fonts…” atau “+ Berkas fon…” menambahkan fon yang memuatnya.',
     pdfUnreadable: '“{name}” tidak dapat dibuka sebagai PDF.',
   },
   ja: {
@@ -1041,6 +1054,7 @@ export const translations = {
     buildFailed: 'PDF を生成できませんでした: {msg}',
     pdfProtected: '「{name}」は変更から保護されているため、ここでは何も書き込めません。保護されていないコピーを保存してください（PDF ビューアーから新しい PDF に印刷すれば作れます）。または fill-pdf コマンドで記入してください。',
     pdfLocked: '「{name}」を開くにはパスワードが必要です。パスワードなしのコピーを保存してから、そのコピーを開いてください。',
+    charUnwritable: '「{text}」：「{char}」は {font} では書けません。このテキストには別のフォントを選んでください。フォントメニューの「+ Google Fonts…」または「+ フォントファイル…」で、この文字を含むフォントを追加できます。',
     pdfUnreadable: '「{name}」は PDF として開けません。',
   },
   tr: {
@@ -1113,6 +1127,7 @@ export const translations = {
     buildFailed: 'PDF oluşturulamadı: {msg}',
     pdfProtected: '“{name}” değişikliklere karşı korumalı, bu yüzden burada üzerine hiçbir şey yazılamaz. Korumasız bir kopyasını kaydedin — bir PDF görüntüleyiciden yeni bir PDF\'ye yazdırmak yeterli — ya da fill-pdf komutuyla doldurun.',
     pdfLocked: '“{name}” açılmak için parola istiyor. Parolasız bir kopyasını kaydedin, ardından o kopyayı açın.',
+    charUnwritable: '“{text}”: “{char}” {font} ile yazılamaz. Bu metin için başka bir yazı tipi seçin: yazı tipi menüsünde “+ Google Fonts…” veya “+ Yazı tipi dosyası…” bunu içeren bir yazı tipi ekler.',
     pdfUnreadable: '“{name}” PDF olarak açılamıyor.',
   },
   vi: {
@@ -1185,6 +1200,7 @@ export const translations = {
     buildFailed: 'Không thể tạo PDF: {msg}',
     pdfProtected: '“{name}” được bảo vệ chống chỉnh sửa, nên không thể ghi gì lên nó ở đây. Hãy lưu một bản sao không được bảo vệ — in nó ra một PDF mới từ trình xem PDF là được — hoặc điền nó bằng lệnh fill-pdf.',
     pdfLocked: '“{name}” cần mật khẩu để mở. Hãy lưu một bản sao không có mật khẩu, rồi mở bản sao đó.',
+    charUnwritable: '“{text}”: không thể viết “{char}” bằng {font}. Hãy chọn phông khác cho văn bản này: trong menu phông, “+ Google Fonts…” hoặc “+ Tệp phông…” sẽ thêm một phông có chứa ký tự đó.',
     pdfUnreadable: 'Không thể mở “{name}” dưới dạng PDF.',
   },
 };
@@ -1200,7 +1216,7 @@ export let lang = (() => {
 
 export function t(key, vars) {
   let str = translations[lang][key] ?? translations.en[key] ?? key;
-  if (vars) for (const [k, v] of Object.entries(vars)) str = str.replace(`{${k}}`, v);
+  if (vars) for (const [k, v] of Object.entries(vars)) str = str.replace(`{${k}}`, () => v); // v as is, `$` included
   return str;
 }
 
