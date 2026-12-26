@@ -1801,6 +1801,23 @@ function withoutDeadObjectStreams(bytes) {
   return out;
 }
 
+// The description counts on the page as a viewer shows it: origin at the
+// top left of the visible area (CropBox), after the page's own /Rotate.
+// `at` takes such a point to the page's own space; `rotate` turns what is
+// drawn there so it reads upright on the shown page. A rectangle or an image
+// is anchored at its bottom-left corner as shown.
+function shownPageSpace(page) {
+  const { x: bx, y: by, width: bw, height: bh } = page.getCropBox();
+  const angle = ((page.getRotation().angle % 360) + 360) % 360;
+  const at = {
+    0: (x, y) => ({ x: bx + x, y: by + bh - y }),
+    90: (x, y) => ({ x: bx + y, y: by + x }),
+    180: (x, y) => ({ x: bx + bw - x, y: by + y }),
+    270: (x, y) => ({ x: bx + bw - y, y: by + bh - x }),
+  }[angle] ?? ((x, y) => ({ x: bx + x, y: by + bh - y })); // not valid PDF
+  return { at, rotate: PDFLib.degrees(angle in { 90: 1, 180: 1, 270: 1 } ? angle : 0) };
+}
+
 // Builds the output from the current state; null when an entry aims outside
 // the document (only a resumed description can do that), after saying so.
 async function buildPdf(embed) {
@@ -1832,11 +1849,11 @@ async function buildPdf(embed) {
       alert(t('pageRange', { page: entry.page, count: pages.length }));
       return null;
     }
-    const pageHeight = page.getHeight();
+    const { at, rotate } = shownPageSpace(page);
     if (entry.kind === 'mask') {
       const [x0, y0, x1, y1] = entry.rect;
       page.drawRectangle({
-        x: x0, y: pageHeight - y1, width: x1 - x0, height: y1 - y0,
+        ...at(x0, y1), rotate, width: x1 - x0, height: y1 - y0,
         color: rgb(...(entry.color ?? MASK_DEFAULT_COLOR)),
       });
     } else if (entry.kind === 'image') {
@@ -1853,8 +1870,7 @@ async function buildPdf(embed) {
       const ratio = Math.min(rectW / image.width, rectH / image.height);
       const w = image.width * ratio, h = image.height * ratio;
       page.drawImage(image, {
-        x: x0 + (rectW - w) / 2,
-        y: pageHeight - y1 + (rectH - h) / 2,
+        ...at(x0 + (rectW - w) / 2, y1 - (rectH - h) / 2), rotate,
         width: w, height: h,
       });
     } else {
@@ -1862,8 +1878,7 @@ async function buildPdf(embed) {
       // where PyMuPDF takes the raw byte ("3"): the TOML keeps the engine's
       // raw byte, the translation happens here.
       page.drawText(entry.kind === 'check' ? markDisplay(entry) : entry.text, {
-        x: entry.x,
-        y: pageHeight - entry.y, // TOML y: baseline from the TOP
+        ...at(entry.x, entry.y), rotate, // TOML y: baseline from the TOP
         size: entry.size ?? state.style.size,
         font: await getFont(entry.font ?? state.style.font),
         color: rgb(...(entry.ink ?? state.style.ink)),
