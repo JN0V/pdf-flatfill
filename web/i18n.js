@@ -1216,7 +1216,9 @@ export let lang = (() => {
 
 export function t(key, vars) {
   let str = translations[lang][key] ?? translations.en[key] ?? key;
-  if (vars) for (const [k, v] of Object.entries(vars)) str = str.replace(`{${k}}`, () => v); // v as is, `$` included
+  // One pass: a value is put in as is, `$` included, and a `{name}` it
+  // holds is never read as a placeholder.
+  if (vars) str = str.replace(/\{(\w+)\}/g, (m, k) => (Object.hasOwn(vars, k) ? String(vars[k]) : m));
   return str;
 }
 

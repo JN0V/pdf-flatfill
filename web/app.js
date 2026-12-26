@@ -53,7 +53,11 @@ const builtinCharsets = (async () => {
 async function unwritableChar(text, code) {
   if (customFonts.has(code)) return null;
   const charset = (await builtinCharsets).get(FONT_MAP[code] ? code : DEFAULT_FONT);
-  for (const char of text) {
+  // What drawText hands the font: pdf-lib first turns tabs (and U+0085,
+  // U+2028, U+2029) into spaces, drops \b and \v, and splits the lines on
+  // \n, \f, \r and \v; asked with pdf-lib's own functions.
+  const drawn = PDFLib.lineSplit(PDFLib.cleanText(text)).join('');
+  for (const char of drawn) {
     if (!charset.has(char.codePointAt(0))) return char;
   }
   return null;
