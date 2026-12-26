@@ -86,6 +86,35 @@ def get_page(doc, entry, kind, index):
     return doc[number - 1]
 
 
+# `style` is one table, written [style]; each of `text`, `check`, `image`
+# and `mask` is a list of tables, written [[text]]. TOML reads any other
+# bracket as another shape: refused here in one line, never a traceback.
+
+def table_of(form, key):
+    """The table `key` of the description, {} when absent."""
+    value = form.get(key, {})
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, list) and value and all(isinstance(v, dict) for v in value):
+        die(f"[{key}] takes one bracket: write [{key}], not [[{key}]]")
+    die(f"'{key}' must be a table, written [{key}] (got {value!r})")
+
+
+def entries_of(form, kind):
+    """The list of [[kind]] tables of the description, [] when absent."""
+    value = form.get(kind, [])
+    if isinstance(value, dict):
+        die(f"[[{kind}]] takes two brackets: write [[{kind}]], not [{kind}]")
+    if not isinstance(value, list):
+        die(f"'{kind}' must be a list of tables, each written [[{kind}]] "
+            f"(got {value!r})")
+    for index, entry in enumerate(value, 1):
+        if not isinstance(entry, dict):
+            die(f"'{kind}' entry #{index} must be a table, written [[{kind}]] "
+                f"(got {entry!r})")
+    return value
+
+
 def require(entry, keys, kind, index):
     missing = [k for k in keys if k not in entry]
     if missing:
@@ -634,7 +663,7 @@ def main():
     if not args.dry_run and not output.parent.is_dir():
         die(f"output folder not found: {output.parent}")
 
-    style = form.get("style", {})
+    style = table_of(form, "style")
     ink = style.get("ink", DEFAULT_INK)
     font = style.get("font", DEFAULT_FONT)
     base_fontfile = style.get("fontfile")
@@ -688,10 +717,10 @@ def main():
         alias = font_aliases.setdefault(str(path), f"F{len(font_aliases)}")
         return {"fontname": alias, "fontfile": str(path)}
 
-    texts = form.get("text", [])
-    checks = form.get("check", [])
-    images = form.get("image", [])
-    masks = form.get("mask", [])
+    texts = entries_of(form, "text")
+    checks = entries_of(form, "check")
+    images = entries_of(form, "image")
+    masks = entries_of(form, "mask")
 
     if not (texts or checks or images or masks):
         die(f"{form_path} describes no [[text]], [[check]], [[image]] or [[mask]]")
