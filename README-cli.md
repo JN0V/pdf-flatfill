@@ -63,7 +63,10 @@ one line, exit 1, as the real run. A built-in font (`helv`, `tiro`, `cour`,
 fine, but `ř`, `Ł`, `œ`, `€`, `–`, `’`, `…` or a `✓` would print as a dot, so
 the text or mark holding one is refused, naming it. The way out is a `fontfile`
 that holds those characters (DejaVu Sans does), under `[style]` or on the
-entry.
+entry. An unknown field or table — a typo such as `colour` for `color`, or
+`[[checks]]` for `[[check]]` — is reported by a `fill-pdf: warning:` line on
+stderr, naming the known ones, and ignored: the run goes on, exit status
+unchanged, in the dry run and the real run alike.
 
 A built-in CJK font (`china-s`, `china-t`, `korea`…) writes only the letters of
 its own language's character set: `ç`, `ß` or `ř` in `china-s`, `ë` or `ü` in
