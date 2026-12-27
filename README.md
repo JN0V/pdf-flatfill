@@ -282,8 +282,7 @@ files depending on which front-end read it.
   above it. On a page stored turned (`/Rotate`) or cropped (a CropBox inside
   its MediaBox), coordinates are counted **on the page as a viewer shows
   it**: from the top left corner of the visible area, after the turn, and
-  what is placed there reads upright. (The CLI does not yet turn its
-  entries on a page stored with `/Rotate`.)
+  what is placed there reads upright.
 
 Finding coordinates by hand is a matter of successive approximation: put down a
 value, `--dry-run` to check the shape, then generate and look. The `note = "..."`
