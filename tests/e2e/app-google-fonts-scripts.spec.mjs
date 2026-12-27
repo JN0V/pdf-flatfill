@@ -2,9 +2,9 @@
 // the generated PDF, the letters outside the Western alphabet a person
 // types — or say which one it cannot write, before any PDF is made.
 import { test, expect } from '@playwright/test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { makeFixtures, fetchSignatureFont, extractPageText, ARTIFACTS } from './fixtures.mjs';
+import { makeFixtures, extractPageText, ARTIFACTS } from './fixtures.mjs';
 
 // The app's own static files, served from the repository to the page
 // at the suite's base URL, as app-unusable-pdf.spec.mjs does: the
@@ -28,6 +28,25 @@ async function serveApp(target) {
       body: readFileSync(file),
     });
   });
+}
+
+// A font file with Latin letters only, and no Ł: Fontsource's latin
+// subset of Caveat (its Ł lives in the latin-ext file). Saved as
+// caveat-latin.woff, so the app names the family "caveat-latin".
+// Returns null when the file cannot be fetched.
+async function fetchLatinOnlyFont() {
+  const path = `${ARTIFACTS}caveat-latin.woff`;
+  try {
+    if (!existsSync(path)) {
+      mkdirSync(ARTIFACTS, { recursive: true });
+      const res = await fetch('https://cdn.jsdelivr.net/npm/@fontsource/caveat/files/caveat-latin-400-normal.woff');
+      if (!res.ok) throw new Error(String(res.status));
+      writeFileSync(path, Buffer.from(await res.arrayBuffer()));
+    }
+    return path;
+  } catch {
+    return null;
+  }
 }
 
 let pdfPath;
@@ -167,28 +186,28 @@ test('a letter Roboto lacks is named in an alert, with no PDF made', async ({ pa
 });
 
 // A font file that lacks a letter
-// Given a font added by "+ Font file…" that has no Ł (Homemade Apple's
-// latin file, named homemade-apple.woff),
+// Given a font added by "+ Font file…" that has no Ł (Caveat's
+// latin-only file, named caveat-latin.woff: its Ł is in latin-ext),
 // When a person places "Łukasz" in it,
 // Then the same alert comes: it names Ł and the font, no PDF is made,
 // the text stays in the editor.
 // Clauses:
-// - Given the font file: chosen through "+ Font file…", the menu lands
-//   on homemade-apple.
-// - the alert names Ł and the font (homemade-apple): one message.
+// - Given the font file without Ł: Caveat's latin subset, chosen
+//   through "+ Font file…", the menu lands on caveat-latin.
+// - the alert names Ł and the font (caveat-latin): one message.
 // - no PDF: once placed, generating leaves #done hidden; the text
 //   stays: 'Łukasz' in the editor.
 // Cheapest wrong change: checking only Google fonts — no alert here.
 test('a font file lacking Ł is refused with the same alert', async ({ page }) => {
-  const fontPath = await fetchSignatureFont();
+  const fontPath = await fetchLatinOnlyFont();
   expect(fontPath, 'Fontsource unreachable: the font file could not be fetched').toBeTruthy();
   const alerts = await openForm(page);
   const chooser = page.waitForEvent('filechooser');
   await page.selectOption('#style-font', '+file');
   await (await chooser).setFiles(fontPath);
-  await expect(page.locator('#style-font')).toHaveValue('homemade-apple');
+  await expect(page.locator('#style-font')).toHaveValue('caveat-latin');
   await placeText(page, 150, 250, 'Łukasz');
-  await expectRefused(page, alerts, 'Łukasz', 'Ł', 'homemade-apple');
+  await expectRefused(page, alerts, 'Łukasz', 'Ł', 'caveat-latin');
 });
 
 // As today
