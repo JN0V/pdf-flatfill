@@ -73,6 +73,12 @@ is offered next to the filled PDF and the `.toml`, travels with them, and is
 asked for again — like a missing image — when a description that uses it is
 reopened without it.
 
+The built-in fonts (Helvetica, Times, Courier) write Western European letters
+only. A text holding another one — Ł, ř, Cyrillic, Chinese… — is refused when
+it is placed or saved, and again before generation for what a `.toml` brought
+in: an alert names the letter and the font, and the text waits for a font that
+holds it, added from the font menu.
+
 The interface speaks the fifteen most spoken languages in the world — English,
 Chinese, Hindi, Spanish, French, Arabic (right-to-left), Bengali, Portuguese,
 Russian, Urdu (right-to-left), Indonesian, German, Japanese, Turkish,
