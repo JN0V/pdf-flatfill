@@ -711,6 +711,20 @@ def main():
     # therefore multiplied by page.derotation_matrix, and text and images
     # are turned by page.rotation so they read upright on the shown page.
     # An unrotated page gets the identity matrix and rotate=0: unchanged.
+    #
+    # PyMuPDF (2.3) places a rectangle (draw_rect, insert_image) on a turned
+    # page through page.transformation_matrix, which it builds there without
+    # the CropBox's offset in the MediaBox; insert_text adds that offset
+    # itself. A rectangle on a turned page whose CropBox does not start at
+    # 0,0 would land beside its place: shown_rect puts the offset back.
+    def shown_rect(page, rect):
+        box = fitz.Rect(*rect) * page.derotation_matrix
+        if page.rotation % 360:
+            # page.cropbox keeps the PDF's x but counts y down from the
+            # MediaBox's top: the CropBox's lower left is (x0, mb.y1 - y1).
+            box = box * fitz.Matrix(1, 0, 0, 1, page.cropbox.x0,
+                                    page.cropbox.y1 - page.mediabox.y1)
+        return box
 
     # A mask COVERS, it does not delete: the rectangle is painted over the
     # page and whatever was under it stays in the PDF's content stream,
@@ -727,7 +741,7 @@ def main():
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 0, len(paint_ops), lambda
                 page=page, rect=rect, color=color: page.draw_rect(
-                    fitz.Rect(*rect) * page.derotation_matrix,
+                    shown_rect(page, rect),
                     color=None,           # no outline: a fill and nothing else
                     fill=color,
                     width=0,
@@ -795,7 +809,7 @@ def main():
         if not args.dry_run:
             paint_ops.append((entry.get("z", 0), 1, len(paint_ops), lambda
                 page=page, rect=rect, picture=picture, entry=entry: page.insert_image(
-                    fitz.Rect(*rect) * page.derotation_matrix,
+                    shown_rect(page, rect),
                     filename=str(picture),
                     rotate=page.rotation,
                     keep_proportion=entry.get("keep_proportion", True),
