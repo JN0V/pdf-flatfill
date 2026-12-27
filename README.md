@@ -53,6 +53,11 @@ or a font into the open session, asking before it replaces existing entries,
 and refusing — with the CLI's shape checks — a file that parses but does not
 describe anything usable.
 
+Nothing is kept between visits — not even in the browser's storage, since the
+answers are personal data. So leaving the page (a reload, a closed tab, “back”)
+with entries changed since the last download of the `.toml` or the filled PDF
+gets the browser's own “Leave site?” question first.
+
 By default the generated PDF also
 [carries its own description](#one-file-that-carries-everything): the TOML,
 the blank source and every image and font travel inside it as PDF

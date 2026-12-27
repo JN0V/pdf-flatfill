@@ -641,6 +641,7 @@ async function onFontAction(select, value, fallback, apply) {
 
 async function handleFiles(files) {
   let pdf = null, toml = null;
+  let loaded = false; // a description read from a file the person holds
   const images = [];
   const fonts = [];
   for (const file of files) {
@@ -673,16 +674,19 @@ async function handleFiles(files) {
     state.page = 1;
     state.scale = 0; // recomputed on first render (fit to width)
     if (embedded) await restoreEmbedded(embedded);
+    loaded = Boolean(embedded);
   }
   if (toml) {
     try {
       loadDescription(await toml.text());
+      loaded = true;
     } catch (err) {
       alert(t('badToml', { msg: err.message }));
     }
   }
   for (const file of fonts) await attachFontFile(file);
   for (const file of images) await attachImageFile(file);
+  if (loaded) markSaved();
 
   if (!state.pdfDoc) {
     if (toml || images.length || fonts.length) alert(t('needPdf'));
@@ -2139,6 +2143,20 @@ function outputName() { return state.outputName ?? `${stem()}-rempli.pdf`; }
 
 $('export-toml').addEventListener('click', () => {
   download(new Blob([serializeToml()], { type: 'application/toml' }), `${stem()}.toml`);
+  markSaved();
+});
+
+// ---------------------------------------------------------------- leaving
+
+// Nothing is kept between visits: leaving with entries changed since the
+// last download (or the file they came from) gets the browser's own
+// "Leave site?" question. The description as the .toml would write it
+// stands for the work: the entries and the default style.
+let savedWork = null;
+let dialogWork = null; // the work the dialog's downloads were made from
+function markSaved(work = serializeToml()) { savedWork = work; }
+window.addEventListener('beforeunload', (event) => {
+  if (state.entries.length && serializeToml() !== savedWork) event.preventDefault();
 });
 
 function download(blob, name) {
@@ -2173,6 +2191,7 @@ $('generate').addEventListener('click', async () => {
   }
 
   if (!(await refreshDonePdf())) return;
+  dialogWork = serializeToml();
 
   els.doneToml.href = URL.createObjectURL(new Blob([serializeToml()], { type: 'application/toml' }));
   els.doneToml.download = `${stem()}.toml`;
@@ -2410,6 +2429,12 @@ async function refreshDonePdf() {
 
 els.embedDesc.addEventListener('change', refreshDonePdf);
 
+// Taking either file of the dialog saves the work it was made from;
+// opening the dialog alone saves nothing.
+for (const link of [els.donePdf, els.doneToml]) {
+  link.addEventListener('click', () => markSaved(dialogWork));
+}
+
 $('done-close').addEventListener('click', () => { els.done.hidden = true; });
 els.done.addEventListener('click', (e) => { if (e.target === els.done) els.done.hidden = true; });
 
@@ -2424,9 +2449,11 @@ els.help.addEventListener('click', (e) => { if (e.target === els.help) els.help.
 // Loading a .toml replaces the current entries, confirmed when any exist.
 async function importFiles(files) {
   const toml = files.find((f) => f.name.toLowerCase().endsWith('.toml'));
+  let loaded = false;
   if (toml && (!state.entries.length || window.confirm(t('importReplace')))) {
     try {
       loadDescription(await toml.text());
+      loaded = true;
     } catch (err) {
       alert(t('badToml', { msg: err.message }));
     }
@@ -2436,6 +2463,7 @@ async function importFiles(files) {
     if (/\.(ttf|otf|woff)$/.test(name)) await attachFontFile(file);
     else if (file.type === 'image/png' || file.type === 'image/jpeg') await attachImageFile(file);
   }
+  if (loaded) markSaved();
   closePopover();
   renderOverlay();
   renderPanel();
