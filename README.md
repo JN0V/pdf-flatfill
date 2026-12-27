@@ -66,8 +66,10 @@ description, notes included.
 Fonts go beyond the built-in ones — a signature wants a handwriting face. The
 font menu adds a Google Font by name (its whole file, every script it covers —
 Latin and its accents, Cyrillic, Greek, Japanese… — fetched from the
-google/fonts repository and kept as WOFF, nothing to install; Fontsource's
-Latin part when the repository has no such family), a font file you provide
+google/fonts repository and kept as WOFF, nothing to install; a variable
+family is pinned to its regular weight, the one the editor shows; Fontsource's
+Latin part when the repository has no such family, and the app then says only
+Latin letters came), a font file you provide
 (TTF, OTF, WOFF), or, on Chromium, any font installed on your system (Local
 Font Access, with your permission). Whatever the source, the font is
 **embedded** in the generated PDF, so the output is identical on machines that
