@@ -34,6 +34,49 @@ const FONT_MAP = {
   symb: 'Symbol', zadb: 'ZapfDingbats',
 };
 
+// What each built-in font can write, asked from pdf-lib itself: its standard
+// fonts encode one fixed table each (WinAnsi for Helvetica, Times, Courier)
+// and drawText throws on anything else. Each one, embedded in a scratch
+// document, lists its code points; nothing is copied into the app.
+const builtinCharsets = (async () => {
+  const scratch = await PDFLib.PDFDocument.create();
+  const sets = new Map();
+  for (const [code, name] of Object.entries(FONT_MAP)) {
+    sets.set(code, new Set((await scratch.embedFont(name)).getCharacterSet()));
+  }
+  return sets;
+})();
+
+// The first character of `text` the font `code` cannot write, or null. A
+// font the person added (Google Font, file, system font) is not checked
+// here: what it lacks is another matter.
+async function unwritableChar(text, code) {
+  if (customFonts.has(code)) return null;
+  const charset = (await builtinCharsets).get(FONT_MAP[code] ? code : DEFAULT_FONT);
+  // What drawText hands the font: pdf-lib first turns tabs (and U+0085,
+  // U+2028, U+2029) into spaces, drops \b and \v, and splits the lines on
+  // \n, \f, \r and \v; asked with pdf-lib's own functions.
+  const drawn = PDFLib.lineSplit(PDFLib.cleanText(text)).join('');
+  for (const char of drawn) {
+    if (!charset.has(char.codePointAt(0))) return char;
+  }
+  return null;
+}
+
+// The font as the font menu names it; a built-in one the menu does not
+// list goes by its code.
+function fontLabel(code) {
+  const listed = [...BASE_POPOVER_FONTS, ...BASE_STYLE_FONTS].find(([value]) => value === code);
+  return listed ? listed[1] : code;
+}
+
+// The alert's sentence when `text` holds a character its font cannot
+// write, or null when it can all be written.
+async function unwritableMessage(text, code) {
+  const char = await unwritableChar(text, code);
+  return char === null ? null : t('charUnwritable', { text, char, font: fontLabel(code) });
+}
+
 // Check mark styles: ZapfDingbats ("zadb", one of the 14 standard fonts)
 // provides real glyphs — the TOML carries the source character, the screen
 // shows its Unicode equivalent.
@@ -1145,25 +1188,44 @@ function closePopover() {
   popCtx = null;
 }
 
-function submitPopover() {
-  if (!popCtx) return;
+async function submitPopover() {
+  const ctx = popCtx;
+  if (!ctx) return;
   const value = els.popoverText.value;
   const note = els.popoverNote.value.trim();
   const size = Number(els.popoverSize.value) || state.style.size;
   const ink = hexToInk(els.popoverInk.value);
   let font = els.popoverFont.value;
-  const listed = [...els.popoverFont.options].some((o) => o.value === popCtx.origFont);
-  if (!font && popCtx.origFont && !listed) font = popCtx.origFont;
+  const listed = [...els.popoverFont.options].some((o) => o.value === ctx.origFont);
+  if (!font && ctx.origFont && !listed) font = ctx.origFont;
+  const entry = ctx.mode === 'edit' ? state.entries[ctx.index] : null;
 
-  if (popCtx.mode === 'new-text') {
+  // A text or a mark its font cannot write is refused where it enters: the
+  // box stays open on it, the entry as it was.
+  let written = null; // [what is drawn, in which font]
+  if (ctx.mode === 'new-text' || entry?.kind === 'text') {
     if (!value) return;
-    const entry = { kind: 'text', page: state.page, x: round1(popCtx.x), y: round1(popCtx.y), text: value };
-    applyStyleFields(entry, { note, size, font, ink });
-    state.selected = insertEntry(entry);
-  } else if (popCtx.mode === 'edit') {
-    const entry = state.entries[popCtx.index];
+    written = [value, font || state.style.font];
+  } else if (entry?.kind === 'check' && els.popoverMark.value === 'custom') {
+    const mark = value.trim();
+    const markFont = entry.font === 'zadb' ? undefined : entry.font;
+    written = [mark || 'X', markFont ?? state.style.font];
+  }
+  if (written) {
+    const message = await unwritableMessage(...written);
+    if (popCtx !== ctx) return;
+    if (message) {
+      alert(message);
+      return;
+    }
+  }
+
+  if (ctx.mode === 'new-text') {
+    const added = { kind: 'text', page: state.page, x: round1(ctx.x), y: round1(ctx.y), text: value };
+    applyStyleFields(added, { note, size, font, ink });
+    state.selected = insertEntry(added);
+  } else if (ctx.mode === 'edit') {
     if (entry.kind === 'text') {
-      if (!value) return;
       entry.text = value;
       applyStyleFields(entry, { note, size, font, ink });
     } else if (entry.kind === 'check') {
@@ -1831,8 +1893,30 @@ function shownPageSpace(page) {
 }
 
 // Builds the output from the current state; null when an entry aims outside
-// the document (only a resumed description can do that), after saying so.
+// the document (only a resumed description can do that) or holds a character
+// its built-in font cannot write, after saying so.
 async function buildPdf(embed) {
+  // What a .toml brought in, or a later change of the default font left
+  // behind: the first entry its font cannot write is shown and named, and
+  // nothing is built.
+  for (const [index, entry] of state.entries.entries()) {
+    if (entry.kind !== 'text' && entry.kind !== 'check') continue;
+    if (!(entry.page >= 1 && entry.page <= state.pdfDoc.numPages)) continue; // said below
+    const text = entry.kind === 'check' ? markDisplay(entry) : entry.text;
+    const message = await unwritableMessage(text, entry.font ?? state.style.font);
+    if (!message) continue;
+    state.selected = index;
+    if (entry.page !== state.page) {
+      state.page = entry.page;
+      await render();
+    } else {
+      renderOverlay();
+    }
+    renderPanel();
+    alert(message);
+    return null;
+  }
+
   const { PDFDocument, rgb } = PDFLib;
   const doc = await PDFDocument.load(withoutDeadObjectStreams(state.pdfBytes));
   const pages = doc.getPages();
