@@ -565,15 +565,82 @@ async function restoreEmbedded({ text, files, toml, source }) {
   }
 }
 
-async function loadImage(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const url = URL.createObjectURL(new Blob([bytes], { type: file.type }));
+// The EXIF orientation tag (0x0112) of a JPEG, read from its bytes: 1 to
+// 8, or 1 when the file carries none (or is not a JPEG).
+function jpegOrientation(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 4 || view.getUint16(0) !== 0xffd8) return 1;
+  let pos = 2;
+  while (pos + 4 <= bytes.length) {
+    if (bytes[pos] !== 0xff) return 1;
+    const marker = bytes[pos + 1];
+    if (marker === 0xff) { pos += 1; continue; }        // fill byte
+    if (marker === 0xd9 || marker === 0xda) return 1;   // end of image, start of scan
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { pos += 2; continue; }
+    const length = view.getUint16(pos + 2);
+    const start = pos + 4;
+    const end = pos + 2 + length;
+    if (length < 2 || end > bytes.length) return 1;
+    if (marker === 0xe1 && length >= 16
+        && String.fromCharCode(...bytes.subarray(start, start + 6)) === 'Exif\0\0') {
+      const found = exifOrientation(view, start + 6, end);
+      if (found) return found;
+    }
+    pos = end;
+  }
+  return 1;
+}
+
+// The orientation in the IFD0 of the TIFF block at `tiff`, or 0.
+function exifOrientation(view, tiff, end) {
+  if (tiff + 8 > end) return 0;
+  const order = view.getUint16(tiff);
+  if (order !== 0x4949 && order !== 0x4d4d) return 0;
+  const little = order === 0x4949;
+  if (view.getUint16(tiff + 2, little) !== 42) return 0;
+  const ifd = tiff + view.getUint32(tiff + 4, little);
+  if (ifd + 2 > end) return 0;
+  const count = view.getUint16(ifd, little);
+  for (let i = 0; i < count; i++) {
+    const at = ifd + 2 + i * 12;
+    if (at + 12 > end) return 0;
+    if (view.getUint16(at, little) !== 0x0112) continue;
+    if (view.getUint16(at + 2, little) !== 3) return 0; // SHORT
+    const value = view.getUint16(at + 8, little);
+    return value >= 1 && value <= 8 ? value : 0;
+  }
+  return 0;
+}
+
+function decodeImage(url, name) {
   const img = new Image();
-  await new Promise((resolve, reject) => {
-    img.onload = resolve;
-    img.onerror = () => reject(new Error(`image illisible : ${file.name}`));
+  return new Promise((resolve, reject) => {
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`image illisible : ${name}`));
     img.src = url;
   });
+}
+
+// A picture the app keeps: its bytes, as given, except a JPEG tagged with
+// an orientation of 2 to 8, redrawn upright once (the canvas applies the
+// tag) and saved again as a JPEG of quality 0.92, so that the preview, the
+// PDF (pdf-lib ignores EXIF) and the attachment all hold the same picture.
+async function loadImage(file) {
+  let bytes = new Uint8Array(await file.arrayBuffer());
+  let url = URL.createObjectURL(new Blob([bytes], { type: file.type }));
+  let img = await decodeImage(url, file.name);
+  if (file.type === 'image/jpeg' && jpegOrientation(bytes) !== 1) {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (!blob) throw new Error(`image illisible : ${file.name}`);
+    URL.revokeObjectURL(url);
+    bytes = new Uint8Array(await blob.arrayBuffer());
+    url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    img = await decodeImage(url, file.name);
+  }
   return { bytes, mime: file.type, width: img.naturalWidth, height: img.naturalHeight, url, name: file.name };
 }
 
