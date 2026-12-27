@@ -47,12 +47,35 @@ const builtinCharsets = (async () => {
   return sets;
 })();
 
+// What a font the person added (Google Font, file, system font) can write:
+// the code points its own character map gives a glyph, read by the fontkit
+// pdf-lib embeds it with — a letter missing there is drawn as an empty box.
+// One reading per font file; null when fontkit cannot read it (generation
+// then says so itself).
+const customCharsets = new WeakMap();
+function customCharset(bytes) {
+  if (!customCharsets.has(bytes)) {
+    let charset = null;
+    try {
+      charset = new Set(fontkit.create(bytes).characterSet);
+    } catch { /* unreadable: left to generation */ }
+    customCharsets.set(bytes, charset);
+  }
+  return customCharsets.get(bytes);
+}
+
 // The first character of `text` the font `code` cannot write, or null. A
-// font the person added (Google Font, file, system font) is not checked
-// here: what it lacks is another matter.
+// custom font whose file has not come yet is not checked here: generation
+// asks for the file first.
 async function unwritableChar(text, code) {
-  if (customFonts.has(code)) return null;
-  const charset = (await builtinCharsets).get(FONT_MAP[code] ? code : DEFAULT_FONT);
+  let charset;
+  if (customFonts.has(code)) {
+    const { bytes } = customFonts.get(code);
+    charset = bytes ? customCharset(bytes) : null;
+    if (!charset) return null;
+  } else {
+    charset = (await builtinCharsets).get(FONT_MAP[code] ? code : DEFAULT_FONT);
+  }
   // What drawText hands the font: pdf-lib first turns tabs (and U+0085,
   // U+2028, U+2029) into spaces, drops \b and \v, and splits the lines on
   // \n, \f, \r and \v; asked with pdf-lib's own functions.
@@ -199,18 +222,305 @@ async function registerFont(family, bytes, fileName) {
   return family;
 }
 
-// Google Fonts by name, without installing anything: Fontsource mirrors
-// every family on npm as WOFF v1 files, which both pdf-lib's fontkit and
-// PyMuPDF read as-is — no conversion, no extra weight.
+// Google Fonts by name, without installing anything. The google/fonts
+// repository, served by jsDelivr, holds each family whole: one TTF with
+// every script it covers (Latin and its accents, Cyrillic, Greek,
+// Japanese…). Fontsource cuts the same family into parts by script, so its
+// `latin` file alone would write Ł or П as empty boxes; it stays the fallback
+// for a family the repository does not hold under its usual folder, and the
+// person is told only its Latin letters came. Either way the font travels
+// as a WOFF v1 file, which both pdf-lib's fontkit and PyMuPDF read as-is.
+const GOOGLE_FONTS_REPO = 'https://cdn.jsdelivr.net/gh/google/fonts@main';
+
+// The regular face of `family` from the google/fonts repository, or null.
+// Each family lives in <license>/<name, lower case, letters and digits>,
+// its METADATA.pb listing its files by style and weight.
+async function fetchGoogleFontsFile(family) {
+  const folder = family.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!folder) return null;
+  for (const license of ['ofl', 'apache', 'ufl']) {
+    const base = `${GOOGLE_FONTS_REPO}/${license}/${folder}`;
+    const meta = await fetch(`${base}/METADATA.pb`);
+    if (!meta.ok) continue;
+    const faces = [...(await meta.text()).matchAll(/^fonts\s*\{([^}]*)\}/gm)].map(([, body]) => ({
+      style: body.match(/\bstyle:\s*"([^"]*)"/)?.[1],
+      weight: Number(body.match(/\bweight:\s*(\d+)/)?.[1]),
+      filename: body.match(/\bfilename:\s*"([^"]*)"/)?.[1],
+    })).filter((face) => face.filename);
+    const face = faces.find((f) => f.style === 'normal' && f.weight === 400)
+      ?? faces.find((f) => f.style === 'normal') ?? faces[0];
+    if (!face) return null;
+    const res = await fetch(`${base}/${encodeURIComponent(face.filename)}`);
+    if (!res.ok) return null;
+    let sfnt;
+    try {
+      sfnt = staticFont(new Uint8Array(await res.arrayBuffer()));
+    } catch { return null; } // a file fontkit cannot read is no font
+    if (!sfnt) return null;
+    const bytes = await sfntToWoff(sfnt);
+    return customCharset(bytes) ? bytes : null;
+  }
+  return null;
+}
+
+// The repository's TrueType file made into one pdf-lib embeds as it is
+// drawn on screen. Two of its habits break the PDF, not the browser:
+// - Most families are variable fonts, whose outlines are those of their
+//   default instance: Montserrat's or Noto Sans JP's is the thinnest weight,
+//   while the editor shows the regular one (CSS asks weight 400). Each glyph
+//   is taken at weight 400 (the closest the font has), its other axes at
+//   their default, and the variation tables go: a plain font of one weight.
+// - Many store glyphs of odd byte length, unpadded. pdf-lib's fontkit
+//   copies them as they are into its subset and then halves their offsets
+//   (the short `loca` format), so every glyph after an odd one is read at
+//   the wrong place: letters vanish, or come out as others (Caveat,
+//   Noto Sans JP…). Each glyph is written again on four-byte bounds, with
+//   long offsets.
+// Returns the new TrueType file, the same file when it has no TrueType
+// outlines (CFF: pdf-lib embeds it whole), null for a CFF2 variable font,
+// which cannot be pinned to one weight here.
+function staticFont(sfnt) {
+  const font = fontkit.create(sfnt);
+  const dir = font.directory.tables;
+  if (!dir.glyf || !dir.loca) return dir.CFF2 ? null : sfnt;
+  const variable = Boolean(dir.fvar && dir.gvar);
+  const source = variable ? font.getVariation({ wght: 400 }) : font;
+  const count = font.numGlyphs;
+  const glyphs = [];
+  const metrics = [];
+  let maxPoints = 0, maxContours = 0;
+  const glyf = sfnt.subarray(dir.glyf.offset, dir.glyf.offset + dir.glyf.length);
+  for (let gid = 0; gid < count; gid += 1) {
+    if (!variable) {
+      glyphs.push(glyf.subarray(font.loca.offsets[gid], font.loca.offsets[gid + 1]));
+      continue;
+    }
+    // At weight 400: composites resolved into their contours, points rounded.
+    const glyph = source.getGlyph(gid);
+    const advance = Math.max(0, Math.round(glyph.advanceWidth));
+    const contours = glyph._getContours().map((contour) => contour.map((p) => ({
+      x: Math.round(p.x), y: Math.round(p.y), on: p.onCurve,
+    }))).filter((contour) => contour.length);
+    const { data, xMin, points } = encodeSimpleGlyph(contours);
+    maxPoints = Math.max(maxPoints, points);
+    maxContours = Math.max(maxContours, contours.length);
+    glyphs.push(data);
+    metrics.push([advance, xMin]);
+  }
+  const offsets = [0];
+  for (const data of glyphs) offsets.push(offsets[offsets.length - 1] + ((data.length + 3) & ~3));
+  const newGlyf = new Uint8Array(offsets[count]);
+  glyphs.forEach((data, gid) => newGlyf.set(data, offsets[gid]));
+  const newLoca = new Uint8Array(4 * (count + 1));
+  const locaView = new DataView(newLoca.buffer);
+  offsets.forEach((offset, i) => locaView.setUint32(4 * i, offset));
+
+  const table = (tag) => sfnt.slice(dir[tag].offset, dir[tag].offset + dir[tag].length);
+  const tables = new Map();
+  const dropped = variable ? ['fvar', 'gvar', 'avar', 'cvar', 'HVAR', 'VVAR', 'MVAR', 'STAT'] : [];
+  for (const tag of Object.keys(dir)) {
+    if (!dropped.includes(tag)) tables.set(tag, table(tag));
+  }
+  tables.set('glyf', newGlyf);
+  tables.set('loca', newLoca);
+  const head = tables.get('head');
+  new DataView(head.buffer).setInt16(50, 1); // indexToLocFormat: long offsets
+  if (variable) {
+    const hmtx = new Uint8Array(4 * count);
+    const hmtxView = new DataView(hmtx.buffer);
+    metrics.forEach(([advance, lsb], gid) => {
+      hmtxView.setUint16(4 * gid, Math.min(advance, 0xFFFF));
+      hmtxView.setInt16(4 * gid + 2, lsb);
+    });
+    tables.set('hmtx', hmtx);
+    const hhea = new DataView(tables.get('hhea').buffer);
+    hhea.setUint16(10, Math.min(0xFFFF, Math.max(...metrics.map(([advance]) => advance)))); // advanceWidthMax
+    hhea.setUint16(34, count); // numberOfHMetrics
+    const maxp = new DataView(tables.get('maxp').buffer);
+    if (maxp.byteLength >= 32) {
+      maxp.setUint16(6, Math.max(maxp.getUint16(6), maxPoints));
+      maxp.setUint16(8, Math.max(maxp.getUint16(8), maxContours));
+    }
+  }
+  return buildSfnt(0x00010000, tables);
+}
+
+// One simple TrueType glyph (OpenType `glyf`): its bounding box, the last
+// point of each contour, no instructions, then the flags and the x and y
+// steps, a byte each when they fit. Empty when there is no contour.
+function encodeSimpleGlyph(contours) {
+  const points = contours.flat();
+  if (!points.length) return { data: new Uint8Array(0), xMin: 0, points: 0 };
+  const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const flags = [], xBytes = [], yBytes = [];
+  let lastX = 0, lastY = 0;
+  for (const p of points) {
+    let flag = p.on ? 0x01 : 0;
+    for (const [d, short, positive, bytes] of [[p.x - lastX, 0x02, 0x10, xBytes], [p.y - lastY, 0x04, 0x20, yBytes]]) {
+      if (d === 0) flag |= positive; // not short and "same": no byte
+      else if (Math.abs(d) < 256) {
+        flag |= short | (d > 0 ? positive : 0);
+        bytes.push(Math.abs(d));
+      } else bytes.push((d >> 8) & 0xFF, d & 0xFF);
+    }
+    flags.push(flag);
+    lastX = p.x; lastY = p.y;
+  }
+  const data = new Uint8Array(10 + 2 * contours.length + 2 + flags.length + xBytes.length + yBytes.length);
+  const view = new DataView(data.buffer);
+  view.setInt16(0, contours.length);
+  box.forEach((v, i) => view.setInt16(2 + 2 * i, v));
+  let at = 10, end = -1;
+  for (const contour of contours) {
+    end += contour.length;
+    view.setUint16(at, end);
+    at += 2;
+  }
+  view.setUint16(at, 0); // instructionLength
+  at += 2;
+  data.set(flags, at); at += flags.length;
+  data.set(xBytes, at); at += xBytes.length;
+  data.set(yBytes, at);
+  return { data, xMin: box[0], points: points.length };
+}
+
+// An sfnt file from its tables (tag -> bytes): the table directory sorted
+// by tag, each table on four-byte bounds with its checksum, and head's
+// checkSumAdjustment set over the whole file.
+function buildSfnt(version, tables) {
+  const tags = [...tables.keys()].sort();
+  const numTables = tags.length;
+  const checksum = (bytes) => {
+    const padded = new Uint8Array((bytes.length + 3) & ~3);
+    padded.set(bytes);
+    const view = new DataView(padded.buffer);
+    let sum = 0;
+    for (let i = 0; i < padded.length; i += 4) sum = (sum + view.getUint32(i)) >>> 0;
+    return sum;
+  };
+  const head = tables.get('head');
+  if (head) new DataView(head.buffer, head.byteOffset).setUint32(8, 0);
+  let offset = 12 + 16 * numTables;
+  const placed = tags.map((tag) => {
+    const at = offset;
+    offset += (tables.get(tag).length + 3) & ~3;
+    return at;
+  });
+  const out = new Uint8Array(offset);
+  const view = new DataView(out.buffer);
+  let power = 1;
+  while (power * 2 <= numTables) power *= 2;
+  view.setUint32(0, version);
+  view.setUint16(4, numTables);
+  view.setUint16(6, power * 16);
+  view.setUint16(8, Math.log2(power));
+  view.setUint16(10, numTables * 16 - power * 16);
+  tags.forEach((tag, i) => {
+    const bytes = tables.get(tag);
+    const at = 12 + 16 * i;
+    for (let k = 0; k < 4; k += 1) view.setUint8(at + k, tag.charCodeAt(k));
+    view.setUint32(at + 4, checksum(bytes));
+    view.setUint32(at + 8, placed[i]);
+    view.setUint32(at + 12, bytes.length);
+    out.set(bytes, placed[i]);
+  });
+  if (head) {
+    const headAt = placed[tags.indexOf('head')];
+    view.setUint32(headAt + 8, (0xB1B0AFBA - checksum(out)) >>> 0);
+  }
+  return out;
+}
+
+// A TrueType or OpenType file wrapped as WOFF v1 (W3C WOFF 1.0): the same
+// tables, each zlib-compressed when that makes it smaller, behind a WOFF
+// header and directory. Nothing in a table changes, so the glyphs, their
+// metrics and the checksums are the source file's.
+async function sfntToWoff(sfnt) {
+  const view = new DataView(sfnt.buffer, sfnt.byteOffset, sfnt.byteLength);
+  if (view.getUint32(0) === 0x774F4646) return sfnt; // already 'wOFF'
+  const numTables = view.getUint16(4);
+  const tables = [];
+  let sfntSize = 12 + 16 * numTables;
+  for (let i = 0; i < numTables; i += 1) {
+    const at = 12 + 16 * i;
+    const [tag, checksum, offset, length] = [0, 4, 8, 12].map((k) => view.getUint32(at + k));
+    const data = sfnt.subarray(offset, offset + length);
+    const zipped = new Uint8Array(await new Response(
+      new Blob([data]).stream().pipeThrough(new CompressionStream('deflate')),
+    ).arrayBuffer());
+    tables.push({ tag, checksum, length, data: zipped.length < length ? zipped : data });
+    sfntSize += (length + 3) & ~3;
+  }
+  tables.sort((a, b) => a.tag - b.tag);
+  let offset = 44 + 20 * numTables;
+  for (const table of tables) {
+    table.offset = offset;
+    offset += (table.data.length + 3) & ~3;
+  }
+  const woff = new Uint8Array(offset);
+  const out = new DataView(woff.buffer);
+  out.setUint32(0, 0x774F4646);          // 'wOFF'
+  out.setUint32(4, view.getUint32(0));   // flavor: the sfnt version
+  out.setUint32(8, offset);              // length
+  out.setUint16(12, numTables);
+  out.setUint32(16, sfntSize);           // totalSfntSize
+  tables.forEach((table, i) => {
+    const at = 44 + 20 * i;
+    out.setUint32(at, table.tag);
+    out.setUint32(at + 4, table.offset);
+    out.setUint32(at + 8, table.data.length);
+    out.setUint32(at + 12, table.length);
+    out.setUint32(at + 16, table.checksum);
+    woff.set(table.data, table.offset);
+  });
+  return woff;
+}
+
+// The sfnt file inside a WOFF v1 one, each table inflated once; any other
+// file as it is. pdf-lib's fontkit reads a WOFF's tables again, inflating
+// them, for each glyph it copies: with the whole glyf table of a Japanese
+// font, seconds per letter. One unwrapping per font file.
+const unwrapped = new WeakMap();
+async function woffToSfnt(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 44 || view.getUint32(0) !== 0x774F4646) return bytes; // not 'wOFF'
+  if (unwrapped.has(bytes)) return unwrapped.get(bytes);
+  const numTables = view.getUint16(12);
+  const tables = new Map();
+  for (let i = 0; i < numTables; i += 1) {
+    const at = 44 + 20 * i;
+    const tag = String.fromCharCode(...bytes.subarray(at, at + 4));
+    const [offset, compLength, origLength] = [4, 8, 12].map((k) => view.getUint32(at + k));
+    const data = bytes.subarray(offset, offset + compLength);
+    tables.set(tag, compLength < origLength
+      ? new Uint8Array(await new Response(
+        new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate')),
+      ).arrayBuffer())
+      : data.slice());
+  }
+  const sfnt = buildSfnt(view.getUint32(4), tables);
+  unwrapped.set(bytes, sfnt);
+  return sfnt;
+}
+
 async function addGoogleFont() {
   const name = window.prompt(t('googlePrompt'));
   if (!name) return null;
   const family = name.trim();
   const slug = slugify(family);
+  let whole = null;
+  try {
+    whole = await fetchGoogleFontsFile(family);
+  } catch { /* unreachable: Fontsource below */ }
+  if (whole) return registerFont(family, whole, `${slug}.woff`);
   try {
     const res = await fetch(`https://cdn.jsdelivr.net/npm/@fontsource/${slug}/files/${slug}-latin-400-normal.woff`);
     if (!res.ok) throw new Error(String(res.status));
-    return await registerFont(family, new Uint8Array(await res.arrayBuffer()), `${slug}.woff`);
+    const added = await registerFont(family, new Uint8Array(await res.arrayBuffer()), `${slug}.woff`);
+    // Only the Latin part came: said now, not when a PDF comes out short.
+    alert(t('fontLatinOnly', { name: family }));
+    return added;
   } catch {
     alert(t('fontFailed', { name: family }));
     return null;
@@ -1876,7 +2186,7 @@ $('generate').addEventListener('click', async () => {
     const link = document.createElement('a');
     link.className = 'download';
     link.download = rec.file;
-    link.href = URL.createObjectURL(new Blob([rec.bytes], { type: 'font/woff' }));
+    link.href = URL.createObjectURL(new Blob([rec.bytes], { type: ASSET_MIME[rec.file.split('.').pop().toLowerCase()] ?? 'font/woff' }));
     const name = document.createElement('span');
     name.className = 'download-name';
     name.textContent = rec.file;
@@ -1961,7 +2271,7 @@ function shownPageSpace(page) {
 
 // Builds the output from the current state; null when an entry aims outside
 // the document (only a resumed description can do that) or holds a character
-// its built-in font cannot write, after saying so.
+// its font cannot write, after saying so.
 async function buildPdf(embed) {
   // What a .toml brought in, or a later change of the default font left
   // behind: the first entry its font cannot write is shown and named, and
@@ -1997,7 +2307,7 @@ async function buildPdf(embed) {
           doc.registerFontkit(fontkit);
           fontkitReady = true;
         }
-        fonts.set(code, await doc.embedFont(customFonts.get(code).bytes, { subset: true }));
+        fonts.set(code, await doc.embedFont(await woffToSfnt(customFonts.get(code).bytes), { subset: true }));
       }
       return fonts.get(code);
     }

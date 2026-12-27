@@ -64,14 +64,20 @@ as heavy, and whoever receives the filled form also receives the
 description, notes included.
 
 Fonts go beyond the built-in ones — a signature wants a handwriting face. The
-font menu adds a Google Font by name (fetched as WOFF from Fontsource's npm
-mirror, nothing to install), a font file you provide (TTF, OTF, WOFF), or, on
-Chromium, any font installed on your system (Local Font Access, with your
-permission). Whatever the source, the font is **embedded** in the generated
-PDF, so the output is identical on machines that don't have it; the font file
-is offered next to the filled PDF and the `.toml`, travels with them, and is
-asked for again — like a missing image — when a description that uses it is
-reopened without it.
+font menu adds a Google Font by name (its whole file, every script it covers —
+Latin and its accents, Cyrillic, Greek, Japanese… — fetched from the
+google/fonts repository and kept as WOFF, nothing to install; a variable
+family is pinned to its regular weight, the one the editor shows; Fontsource's
+Latin part when the repository has no such family, and the app then says only
+Latin letters came), a font file you provide
+(TTF, OTF, WOFF), or, on Chromium, any font installed on your system (Local
+Font Access, with your permission). Whatever the source, the font is
+**embedded** in the generated PDF, so the output is identical on machines that
+don't have it; the font file is offered next to the filled PDF and the
+`.toml`, travels with them, and is asked for again — like a missing image —
+when a description that uses it is reopened without it. A text holding a
+letter the added font has no glyph for is refused like one in a built-in font,
+below.
 
 The built-in fonts (Helvetica, Times, Courier) write Western European letters
 only. A text holding another one — Ł, ř, Cyrillic, Chinese… — is refused when
