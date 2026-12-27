@@ -1,6 +1,8 @@
 <!-- workline
 sources: [bin/fill-pdf, web/app.js, web/i18n.js, example.toml, install.sh, .github/workflows/pages.yml, tests/e2e/app.spec.mjs]
 checked: 8bdaa80
+judged: 392f5fb
+judged-in-parts: 392f5fb
 -->
 <img src="web/favicon.svg" width="64" alt="" align="left">
 
@@ -53,8 +55,9 @@ or a font into the open session, asking before it replaces existing entries,
 and refusing — with the CLI's shape checks — a file that parses but does not
 describe anything usable.
 
-Nothing is kept between visits — not even in the browser's storage, since the
-answers are personal data. So leaving the page (a reload, a closed tab, “back”)
+Nothing you enter is kept between visits — not even in the browser's storage
+(which only remembers the interface language), since the answers are personal
+data. So leaving the page (a reload, a closed tab, “back”)
 with entries changed since the last download of the `.toml` or the filled PDF
 gets the browser's own “Leave site?” question first.
 
@@ -110,7 +113,7 @@ any way you like:
 python3 -m http.server -d web       # http://localhost:8000
 ```
 
-or through GitHub Pages: the provided workflow deploys `web/` on every push,
+or through GitHub Pages: the provided workflow deploys `web/` on every push to `main` that touches `web/`,
 once Pages is enabled in the repository settings (Settings → Pages → Source:
 GitHub Actions). It then serves at <https://jn0v.github.io/pdf-flatfill/>.
 
