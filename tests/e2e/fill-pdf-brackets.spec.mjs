@@ -31,8 +31,10 @@ function fillPdf(dir, flags = []) {
 }
 
 // One fill-pdf: line, exit 1, no Traceback anywhere; the line returned.
+// A warning (fill-pdf: warning: ...) is no refusal and is not counted.
 function expectRefused(run) {
-  const lines = run.stderr.split('\n').filter((line) => line.startsWith('fill-pdf: '));
+  const lines = run.stderr.split('\n')
+    .filter((line) => line.startsWith('fill-pdf: ') && !line.startsWith('fill-pdf: warning: '));
   expect(lines, `stderr was:\n${run.stderr}\nstdout was:\n${run.stdout}`).toHaveLength(1);
   expect(run.status).toBe(1);
   expect(run.stderr + run.stdout).not.toContain('Traceback');
@@ -159,4 +161,18 @@ test('a valid description still ends the dry run with nothing was written', asyn
   const run = fillPdf(dir, ['--dry-run']);
   expect(run.status, `stderr was:\n${run.stderr}`).toBe(0);
   expect(run.stdout.trimEnd().endsWith('Dry run: nothing was written.'), run.stdout).toBe(true);
+});
+
+// A refused description holding an unknown field too prints its one
+// refusal line, and no warning: the warnings come once the shape checks
+// have passed.
+test('a refused description prints its one refusal line and no unknown-field warning', async () => {
+  const dir = await writeForm('fill-pdf-brackets-unknown-', ['title = "Tax form"', '', ...TEXT_ONE_BRACKET]);
+  for (const flags of [['--dry-run'], []]) {
+    const run = fillPdf(dir, flags);
+    const lines = run.stderr.split('\n').filter((line) => line.startsWith('fill-pdf: '));
+    expect(lines, `stderr was:\n${run.stderr}`).toHaveLength(1);
+    expect(lines[0]).toContain('bracket');
+    expect(run.status).toBe(1);
+  }
 });
