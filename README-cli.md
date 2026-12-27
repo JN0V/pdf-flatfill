@@ -1,6 +1,7 @@
 <!-- workline
 sources: [bin/fill-pdf, install.sh]
 checked: 8bdaa80
+weighed: 1a06a4b47cca
 -->
 # The pdf-flatfill command line
 
