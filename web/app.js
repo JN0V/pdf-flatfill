@@ -47,12 +47,35 @@ const builtinCharsets = (async () => {
   return sets;
 })();
 
+// What a font the person added (Google Font, file, system font) can write:
+// the code points its own character map gives a glyph, read by the fontkit
+// pdf-lib embeds it with — a letter missing there is drawn as an empty box.
+// One reading per font file; null when fontkit cannot read it (generation
+// then says so itself).
+const customCharsets = new WeakMap();
+function customCharset(bytes) {
+  if (!customCharsets.has(bytes)) {
+    let charset = null;
+    try {
+      charset = new Set(fontkit.create(bytes).characterSet);
+    } catch { /* unreadable: left to generation */ }
+    customCharsets.set(bytes, charset);
+  }
+  return customCharsets.get(bytes);
+}
+
 // The first character of `text` the font `code` cannot write, or null. A
-// font the person added (Google Font, file, system font) is not checked
-// here: what it lacks is another matter.
+// custom font whose file has not come yet is not checked here: generation
+// asks for the file first.
 async function unwritableChar(text, code) {
-  if (customFonts.has(code)) return null;
-  const charset = (await builtinCharsets).get(FONT_MAP[code] ? code : DEFAULT_FONT);
+  let charset;
+  if (customFonts.has(code)) {
+    const { bytes } = customFonts.get(code);
+    charset = bytes ? customCharset(bytes) : null;
+    if (!charset) return null;
+  } else {
+    charset = (await builtinCharsets).get(FONT_MAP[code] ? code : DEFAULT_FONT);
+  }
   // What drawText hands the font: pdf-lib first turns tabs (and U+0085,
   // U+2028, U+2029) into spaces, drops \b and \v, and splits the lines on
   // \n, \f, \r and \v; asked with pdf-lib's own functions.
@@ -199,14 +222,97 @@ async function registerFont(family, bytes, fileName) {
   return family;
 }
 
-// Google Fonts by name, without installing anything: Fontsource mirrors
-// every family on npm as WOFF v1 files, which both pdf-lib's fontkit and
-// PyMuPDF read as-is — no conversion, no extra weight.
+// Google Fonts by name, without installing anything. The google/fonts
+// repository, served by jsDelivr, holds each family whole: one TTF with
+// every script it covers (Latin and its accents, Cyrillic, Greek,
+// Japanese…). Fontsource cuts the same family into parts by script, so its
+// `latin` file alone would write Ł or П as empty boxes; it stays the fallback
+// for a family the repository does not hold under its usual folder. Either
+// way the font travels as a WOFF v1 file, which both pdf-lib's fontkit and
+// PyMuPDF read as-is.
+const GOOGLE_FONTS_REPO = 'https://cdn.jsdelivr.net/gh/google/fonts@main';
+
+// The regular face of `family` from the google/fonts repository, or null.
+// Each family lives in <license>/<name, lower case, letters and digits>,
+// its METADATA.pb listing its files by style and weight.
+async function fetchGoogleFontsFile(family) {
+  const folder = family.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!folder) return null;
+  for (const license of ['ofl', 'apache', 'ufl']) {
+    const base = `${GOOGLE_FONTS_REPO}/${license}/${folder}`;
+    const meta = await fetch(`${base}/METADATA.pb`);
+    if (!meta.ok) continue;
+    const faces = [...(await meta.text()).matchAll(/^fonts\s*\{([^}]*)\}/gm)].map(([, body]) => ({
+      style: body.match(/\bstyle:\s*"([^"]*)"/)?.[1],
+      weight: Number(body.match(/\bweight:\s*(\d+)/)?.[1]),
+      filename: body.match(/\bfilename:\s*"([^"]*)"/)?.[1],
+    })).filter((face) => face.filename);
+    const face = faces.find((f) => f.style === 'normal' && f.weight === 400)
+      ?? faces.find((f) => f.style === 'normal') ?? faces[0];
+    if (!face) return null;
+    const res = await fetch(`${base}/${encodeURIComponent(face.filename)}`);
+    if (!res.ok) return null;
+    const bytes = await sfntToWoff(new Uint8Array(await res.arrayBuffer()));
+    return customCharset(bytes) ? bytes : null; // a file fontkit cannot read is no font
+  }
+  return null;
+}
+
+// A TrueType or OpenType file wrapped as WOFF v1 (W3C WOFF 1.0): the same
+// tables, each zlib-compressed when that makes it smaller, behind a WOFF
+// header and directory. Nothing in a table changes, so the glyphs, their
+// metrics and the checksums are the source file's.
+async function sfntToWoff(sfnt) {
+  const view = new DataView(sfnt.buffer, sfnt.byteOffset, sfnt.byteLength);
+  if (view.getUint32(0) === 0x774F4646) return sfnt; // already 'wOFF'
+  const numTables = view.getUint16(4);
+  const tables = [];
+  let sfntSize = 12 + 16 * numTables;
+  for (let i = 0; i < numTables; i += 1) {
+    const at = 12 + 16 * i;
+    const [tag, checksum, offset, length] = [0, 4, 8, 12].map((k) => view.getUint32(at + k));
+    const data = sfnt.subarray(offset, offset + length);
+    const zipped = new Uint8Array(await new Response(
+      new Blob([data]).stream().pipeThrough(new CompressionStream('deflate')),
+    ).arrayBuffer());
+    tables.push({ tag, checksum, length, data: zipped.length < length ? zipped : data });
+    sfntSize += (length + 3) & ~3;
+  }
+  tables.sort((a, b) => a.tag - b.tag);
+  let offset = 44 + 20 * numTables;
+  for (const table of tables) {
+    table.offset = offset;
+    offset += (table.data.length + 3) & ~3;
+  }
+  const woff = new Uint8Array(offset);
+  const out = new DataView(woff.buffer);
+  out.setUint32(0, 0x774F4646);          // 'wOFF'
+  out.setUint32(4, view.getUint32(0));   // flavor: the sfnt version
+  out.setUint32(8, offset);              // length
+  out.setUint16(12, numTables);
+  out.setUint32(16, sfntSize);           // totalSfntSize
+  tables.forEach((table, i) => {
+    const at = 44 + 20 * i;
+    out.setUint32(at, table.tag);
+    out.setUint32(at + 4, table.offset);
+    out.setUint32(at + 8, table.data.length);
+    out.setUint32(at + 12, table.length);
+    out.setUint32(at + 16, table.checksum);
+    woff.set(table.data, table.offset);
+  });
+  return woff;
+}
+
 async function addGoogleFont() {
   const name = window.prompt(t('googlePrompt'));
   if (!name) return null;
   const family = name.trim();
   const slug = slugify(family);
+  let whole = null;
+  try {
+    whole = await fetchGoogleFontsFile(family);
+  } catch { /* unreachable: Fontsource below */ }
+  if (whole) return registerFont(family, whole, `${slug}.woff`);
   try {
     const res = await fetch(`https://cdn.jsdelivr.net/npm/@fontsource/${slug}/files/${slug}-latin-400-normal.woff`);
     if (!res.ok) throw new Error(String(res.status));
@@ -1809,7 +1915,7 @@ $('generate').addEventListener('click', async () => {
     const link = document.createElement('a');
     link.className = 'download';
     link.download = rec.file;
-    link.href = URL.createObjectURL(new Blob([rec.bytes], { type: 'font/woff' }));
+    link.href = URL.createObjectURL(new Blob([rec.bytes], { type: ASSET_MIME[rec.file.split('.').pop().toLowerCase()] ?? 'font/woff' }));
     const name = document.createElement('span');
     name.className = 'download-name';
     name.textContent = rec.file;
@@ -1894,7 +2000,7 @@ function shownPageSpace(page) {
 
 // Builds the output from the current state; null when an entry aims outside
 // the document (only a resumed description can do that) or holds a character
-// its built-in font cannot write, after saying so.
+// its font cannot write, after saying so.
 async function buildPdf(embed) {
   // What a .toml brought in, or a later change of the default font left
   // behind: the first entry its font cannot write is shown and named, and
