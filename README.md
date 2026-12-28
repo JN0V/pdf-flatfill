@@ -40,8 +40,8 @@ download the filled PDF together with its `.toml` description. Everything runs
 client-side — pdf.js renders the page, pdf-lib paints the output — so no byte
 ever leaves the browser, which is the point for forms full of personal data.
 
-Entries stay editable after the fact: click one on the page (or double-click it
-in the side panel) to change its content, note, size or font; drag it to move
+Entries stay editable after the fact: double-click one on the page or in the side
+panel to change its content, note, size or font; drag it to move
 it; resize an image by its corner handle; copy and paste a selected entry with
 Ctrl+C / Ctrl+V — a signature pasted at two spots stays one file. Check marks come in several styles —
 a plain X, real ✓ ✗ ● glyphs (ZapfDingbats, one of the standard PDF fonts), or
