@@ -115,6 +115,42 @@ def entries_of(form, kind):
     return value
 
 
+# The names fill-pdf reads; any other is a typo dropped in silence, so it
+# is warned of (never refused: a description that worked still works).
+KNOWN_TOP = ("source", "output", "style", "text", "check", "image", "mask")
+KNOWN_STYLE = ("ink", "font", "fontfile", "size")
+KNOWN_FIELDS = {
+    "text": ("page", "x", "y", "text", "size", "ink", "font", "fontfile", "z", "note"),
+    "check": ("page", "x", "y", "mark", "size", "ink", "font", "fontfile", "z", "note"),
+    "image": ("page", "rect", "file", "keep_proportion", "z", "note"),
+    "mask": ("page", "rect", "color", "z", "note"),
+}
+
+
+def unknown_names(form):
+    """One warning line per name fill-pdf does not read, in file order."""
+    lines = []
+
+    def scan(table, known, where):
+        for key in table:
+            if key not in known:
+                lines.append(f"{where}unknown field '{key}' is ignored "
+                             f"(known: {', '.join(known)})")
+
+    scan(form.get("style", {}), KNOWN_STYLE, "[style]: ")
+    for kind, known in KNOWN_FIELDS.items():
+        for index, entry in enumerate(form.get(kind, []), 1):
+            scan(entry, known, f"[[{kind}]] #{index}: ")
+    for key, value in form.items():
+        if key not in KNOWN_TOP:
+            table = isinstance(value, dict) or (
+                isinstance(value, list) and bool(value)
+                and all(isinstance(v, dict) for v in value))
+            lines.append(f"unknown {'table' if table else 'field'} '{key}' "
+                         f"is ignored (known: {', '.join(KNOWN_TOP)})")
+    return lines
+
+
 def require(entry, keys, kind, index):
     missing = [k for k in keys if k not in entry]
     if missing:
@@ -851,6 +887,11 @@ def main():
                     die(f"--embed: file not found: {path}")
                 data = description if path is form_path else path.read_bytes()
                 doc.embfile_add(name, data, filename=name)
+
+    # Once every check has passed, so a refused description keeps its one
+    # refusal line; the same in the dry run and the real run.
+    for line in unknown_names(form):
+        warn(line)
 
     if args.dry_run:
         if doc:
