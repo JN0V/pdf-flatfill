@@ -242,7 +242,8 @@ async function fetchGoogleFontsFile(family) {
     const base = `${GOOGLE_FONTS_REPO}/${license}/${folder}`;
     const meta = await fetch(`${base}/METADATA.pb`);
     if (!meta.ok) continue;
-    const faces = [...(await meta.text()).matchAll(/^fonts\s*\{([^}]*)\}/gm)].map(([, body]) => ({
+    const text = await meta.text();
+    const faces = [...text.matchAll(/^fonts\s*\{([^}]*)\}/gm)].map(([, body]) => ({
       style: body.match(/\bstyle:\s*"([^"]*)"/)?.[1],
       weight: Number(body.match(/\bweight:\s*(\d+)/)?.[1]),
       filename: body.match(/\bfilename:\s*"([^"]*)"/)?.[1],
@@ -254,7 +255,7 @@ async function fetchGoogleFontsFile(family) {
     if (!res.ok) return null;
     let sfnt;
     try {
-      sfnt = staticFont(new Uint8Array(await res.arrayBuffer()));
+      sfnt = staticFont(new Uint8Array(await res.arrayBuffer()), googleDefaults(text));
     } catch { return null; } // a file fontkit cannot read is no font
     if (!sfnt) return null;
     const bytes = await sfntToWoff(sfnt);
@@ -263,13 +264,34 @@ async function fetchGoogleFontsFile(family) {
   return null;
 }
 
+// The width and optical size Google Fonts serves when only a family's name
+// is asked: those of Google's axis registry (width 100, optical size 14),
+// unless the family's METADATA.pb names its own in a
+// `registry_default_overrides` (Newsreader: optical size 16). The file's
+// own default may be another: Georama's file is extra-condensed (62.5),
+// Bricolage Grotesque's drawn for size 96. Each is brought into the
+// font's range in `staticFont`.
+const GOOGLE_AXIS_DEFAULTS = { wdth: 100, opsz: 14 };
+function googleDefaults(metadata) {
+  const axes = { ...GOOGLE_AXIS_DEFAULTS };
+  for (const [, body] of metadata.matchAll(/^registry_default_overrides\s*\{([^}]*)\}/gm)) {
+    const tag = body.match(/\bkey:\s*"([^"]*)"/)?.[1];
+    const value = Number(body.match(/\bvalue:\s*(-?[\d.]+)/)?.[1]);
+    if (tag in axes && Number.isFinite(value)) axes[tag] = value;
+  }
+  return axes;
+}
+
 // The repository's TrueType file made into one pdf-lib embeds as it is
 // drawn on screen. Two of its habits break the PDF, not the browser:
 // - Most families are variable fonts, whose outlines are those of their
 //   default instance: Montserrat's or Noto Sans JP's is the thinnest weight,
 //   while the editor shows the regular one (CSS asks weight 400). Each glyph
-//   is taken at weight 400 (the closest the font has), its other axes at
-//   their default, and the variation tables go: a plain font of one weight.
+//   is taken at weight 400 (the closest the font has), its width and
+//   optical size at those of `axes` (Google's, from `googleDefaults`: the
+//   closest the font has), its other axes at their default, and the
+//   variation tables go: a plain font of one weight. The editor shows this
+//   same file, so both draw the letters Google Fonts shows for the name.
 // - Many store glyphs of odd byte length, unpadded. pdf-lib's fontkit
 //   copies them as they are into its subset and then halves their offsets
 //   (the short `loca` format), so every glyph after an odd one is read at
@@ -279,12 +301,12 @@ async function fetchGoogleFontsFile(family) {
 // Returns the new TrueType file, the same file when it has no TrueType
 // outlines (CFF: pdf-lib embeds it whole), null for a CFF2 variable font,
 // which cannot be pinned to one weight here.
-function staticFont(sfnt) {
+function staticFont(sfnt, axes = GOOGLE_AXIS_DEFAULTS) {
   const font = fontkit.create(sfnt);
   const dir = font.directory.tables;
   if (!dir.glyf || !dir.loca) return dir.CFF2 ? null : sfnt;
   const variable = Boolean(dir.fvar && dir.gvar);
-  const source = variable ? font.getVariation({ wght: 400 }) : font;
+  const source = variable ? font.getVariation(instanceAt(font, { ...axes, wght: 400 })) : font;
   const count = font.numGlyphs;
   const glyphs = [];
   const metrics = [];
@@ -343,6 +365,16 @@ function staticFont(sfnt) {
     }
   }
   return buildSfnt(0x00010000, tables);
+}
+
+// The `wanted` value of each axis the font has, brought into its range;
+// an axis the font lacks is left out, one not asked keeps its default.
+function instanceAt(font, wanted) {
+  const settings = {};
+  for (const [tag, { min, max }] of Object.entries(font.variationAxes)) {
+    if (tag in wanted) settings[tag] = Math.min(max, Math.max(min, wanted[tag]));
+  }
+  return settings;
 }
 
 // One simple TrueType glyph (OpenType `glyf`): its bounding box, the last
