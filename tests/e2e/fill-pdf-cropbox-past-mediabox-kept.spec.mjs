@@ -2,7 +2,7 @@
 // placing the text where the page as shown puts it (see
 // fill-pdf-cropbox-past-mediabox.spec.mjs), the output keeps the page's
 // boxes as the source wrote them, and a CropBox the page inherits from its
-// page tree counts the same as its own.
+// page tree counts the same as its own and is kept, as the page's own copy.
 import { test, expect } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -42,7 +42,8 @@ function setup(pagesKeys, pageKeys) {
 }
 
 // Runs bin/fill-pdf, then returns the page's own CropBox entry in the
-// output, and the box of DOE's blue ink on the page as shown.
+// output, the size of the page as shown, and the box of DOE's blue ink on
+// it.
 function fill(dir) {
   const run = spawnSync('python3', [FILL_PDF, join(dir, 'form.toml')],
     { encoding: 'utf8', env: ENV });
@@ -63,7 +64,7 @@ function fill(dir) {
     '            box = [x, y, x + 1, y + 1] if box is None else [min(box[0], x),',
     '                   min(box[1], y), max(box[2], x + 1), max(box[3], y + 1)]',
     'print(json.dumps({"cropbox": doc.xref_get_key(page.xref, "CropBox"),',
-    '                  "doe": box}))',
+    '                  "size": [pix.width, pix.height], "doe": box}))',
   ].join('\n'), join(dir, 'form-filled.pdf')], { encoding: 'utf8', env: ENV });
   expect(read.status, read.stderr).toBe(0);
   return JSON.parse(read.stdout);
@@ -86,7 +87,42 @@ test('fill-pdf keeps the CropBox the source gave a page that goes past its Media
 
 test('fill-pdf counts from the page as shown when the CropBox past the MediaBox is inherited', () => {
   const out = fill(setup('/MediaBox [0 0 595 842] /CropBox [-20 -30 615 872]', '/Rotate 90'));
-  // The page had no CropBox of its own, and gets none.
-  expect(out.cropbox).toEqual(['null', 'null']);
+  // The page had no CropBox of its own: it gets a copy of the inherited
+  // one, never /CropBox null, which PDFium and pdf.js read as no CropBox.
+  expect(out.cropbox).toEqual(['array', '[-20 -30 615 872]']);
+  expect(out.size).toEqual([842, 595]);
+  expectDoeAsDescribed(out.doe);
+});
+
+test('fill-pdf keeps an inherited CropBox that goes past the MediaBox on some sides only', () => {
+  const out = fill(setup('/CropBox [50 50 700 700]', '/MediaBox [0 0 612 792]'));
+  expect(out.cropbox).toEqual(['array', '[50 50 700 700]']);
+  // Shown: 50 50 612 700, as in the source.
+  expect(out.size).toEqual([562, 650]);
+  expectDoeAsDescribed(out.doe);
+});
+
+test('fill-pdf counts from the shown top when the CropBox goes past the top only', () => {
+  // Past the MediaBox's top by 108, 100 inside its bottom: shown 0 100 612
+  // 792. Mixing top and bottom up would put DOE 108 or 100 pt off.
+  const out = fill(setup('', '/MediaBox [0 0 612 792] /CropBox [0 100 612 900]'));
+  expect(out.cropbox).toEqual(['array', '[0 100 612 900]']);
+  expect(out.size).toEqual([612, 692]);
+  expectDoeAsDescribed(out.doe);
+});
+
+test('fill-pdf counts from the shown top when the CropBox goes past the bottom only', () => {
+  // Inside the MediaBox's top by 92, past its bottom by 40: shown 0 0 612
+  // 700.
+  const out = fill(setup('', '/MediaBox [0 0 612 792] /CropBox [0 -40 612 700]'));
+  expect(out.cropbox).toEqual(['array', '[0 -40 612 700]']);
+  expect(out.size).toEqual([612, 700]);
+  expectDoeAsDescribed(out.doe);
+});
+
+test('fill-pdf places DOE upright on a turned page whose CropBox goes past one side only', () => {
+  const out = fill(setup('', '/MediaBox [0 0 612 792] /CropBox [0 100 612 900] /Rotate 90'));
+  expect(out.cropbox).toEqual(['array', '[0 100 612 900]']);
+  expect(out.size).toEqual([692, 612]);
   expectDoeAsDescribed(out.doe);
 });

@@ -454,7 +454,8 @@ def clip_cropbox(fitz, doc, page):
     """Set `page`'s CropBox to the part of it inside the MediaBox.
 
     That part is what viewers show. Returns [(xref, value)] to put the
-    page's own CropBox entry back with, or [] when the CropBox already lies
+    page's CropBox entry back with (its own, or a copy of the one it
+    inherits from the page tree), or [] when the CropBox already lies
     inside the MediaBox (or misses it entirely) and nothing was changed.
     """
     mb = page.mediabox
@@ -464,11 +465,35 @@ def clip_cropbox(fitz, doc, page):
     if shown.is_empty or shown == crop:
         return []
     kind, value = doc.xref_get_key(page.xref, "CropBox")
-    # A CropBox inherited from the page tree: the page gets none back.
-    original = value if kind != "null" else "null"
+    if kind == "null":
+        # A CropBox inherited from the page tree: the page gets its own copy
+        # of it back. Putting back "null" would write /CropBox null on the
+        # page, which PDFium and pdf.js read as no CropBox at all, so they
+        # would show the whole MediaBox.
+        value = inherited_key(doc, page.xref, "CropBox")
     doc.xref_set_key(page.xref, "CropBox",
                      "[" + " ".join(f"{v:g}" for v in shown) + "]")
-    return [(page.xref, original)]
+    return [(page.xref, value)]
+
+
+def inherited_key(doc, xref, key):
+    """The value `key` takes in object `xref` from its /Parent chain.
+
+    Returns the raw PDF value of the nearest ancestor holding it ("null"
+    when none does, which only a caller that found the key effective in
+    PyMuPDF would not get).
+    """
+    seen = set()
+    while xref not in seen:
+        seen.add(xref)
+        kind, parent = doc.xref_get_key(xref, "Parent")
+        if kind != "xref":
+            return "null"
+        xref = int(parent.split()[0])
+        kind, value = doc.xref_get_key(xref, key)
+        if kind != "null":
+            return value
+    return "null"
 
 
 def check_image(fitz, path, where):
@@ -776,7 +801,8 @@ def main():
     # 0,0 would land beside its place: shown_rect puts the offset back.
     # A CropBox going past the MediaBox is cut to the shown part before
     # anything is painted (clip_cropbox, below), so page.cropbox here is
-    # always inside the MediaBox.
+    # inside the MediaBox, unless the two boxes do not meet at all (then
+    # clip_cropbox leaves it, and nothing of the page is shown).
     def shown_rect(page, rect):
         box = fitz.Rect(*rect) * page.derotation_matrix
         if page.rotation % 360:
