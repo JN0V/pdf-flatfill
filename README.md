@@ -293,9 +293,10 @@ files depending on which front-end read it.
   place.
 - **`y` is the text baseline**, not its top, and the origin is the **top** left
   corner. A `y` that is too small therefore makes the text bite into the label
-  above it. On a page stored turned (`/Rotate`) or cropped (a CropBox inside
-  its MediaBox), coordinates are counted **on the page as a viewer shows
-  it**: from the top left corner of the visible area, after the turn, and
+  above it. On a page stored turned (`/Rotate`) or cropped (a CropBox
+  inside its MediaBox, or one going past it), coordinates are counted **on
+  the page as a viewer shows it**: from the top left corner of the visible
+  area (the part of the CropBox inside the MediaBox), after the turn, and
   what is placed there reads upright.
 
 Finding coordinates by hand is a matter of successive approximation: put down a

@@ -450,6 +450,27 @@ def open_pdf(fitz, path):
     return doc
 
 
+def clip_cropbox(fitz, doc, page):
+    """Set `page`'s CropBox to the part of it inside the MediaBox.
+
+    That part is what viewers show. Returns [(xref, value)] to put the
+    page's own CropBox entry back with, or [] when the CropBox already lies
+    inside the MediaBox (or misses it entirely) and nothing was changed.
+    """
+    mb = page.mediabox
+    cb = page.cropbox  # PDF x, but y counted down from the MediaBox's top
+    crop = fitz.Rect(cb.x0, mb.y1 - cb.y1, cb.x1, mb.y1 - cb.y0)
+    shown = fitz.Rect(crop) & mb
+    if shown.is_empty or shown == crop:
+        return []
+    kind, value = doc.xref_get_key(page.xref, "CropBox")
+    # A CropBox inherited from the page tree: the page gets none back.
+    original = value if kind != "null" else "null"
+    doc.xref_set_key(page.xref, "CropBox",
+                     "[" + " ".join(f"{v:g}" for v in shown) + "]")
+    return [(page.xref, original)]
+
+
 def check_image(fitz, path, where):
     """Die naming `where` and `path` unless PyMuPDF can place the image.
 
@@ -753,6 +774,9 @@ def main():
     # the CropBox's offset in the MediaBox; insert_text adds that offset
     # itself. A rectangle on a turned page whose CropBox does not start at
     # 0,0 would land beside its place: shown_rect puts the offset back.
+    # A CropBox going past the MediaBox is cut to the shown part before
+    # anything is painted (clip_cropbox, below), so page.cropbox here is
+    # always inside the MediaBox.
     def shown_rect(page, rect):
         box = fitz.Rect(*rect) * page.derotation_matrix
         if page.rotation % 360:
@@ -852,8 +876,20 @@ def main():
                     overlay=True,
                 )))
 
+    # A page whose CropBox goes past its MediaBox shows only their overlap,
+    # and the description counts from that overlap's top left corner; but
+    # PyMuPDF (2.3) offsets text by the whole CropBox. While painting, such
+    # a page's CropBox is the shown part, so all four kinds land where a
+    # viewer shows them; the source's own entry is put back afterwards.
+    restore = []
+    if not args.dry_run:
+        numbers = {e["page"] for e in masks + texts + checks + images}
+        for number in sorted(numbers):
+            restore += clip_cropbox(fitz, doc, doc[number - 1])
     for _z, _rank, _seq, op in sorted(paint_ops, key=lambda o: o[:3]):
         op()
+    for xref, value in restore:
+        doc.xref_set_key(xref, "CropBox", value)
 
     # --embed makes the output self-contained: the description, the blank
     # source and every asset ride along as PDF embedded files, so the filled
