@@ -5,14 +5,14 @@ routing:
     pre-push: [committer, documentalist]
     merge-request: [committer, documentalist, reviewer]
     # An issue's state label wakes its role: to-refine the product owner,
-    # needs-tests the tester, ready the developer.
-    issue: [product-owner, tester, developer]
+    # then the reviewer reads its spec; needs-tests the tester; ready the
+    # developer.
+    issue: [product-owner, reviewer, tester, developer]
     # Gardening reads the docs, then the backlog (new issues read against the
-    # code), then the specs the product owner wrote.
+    # code), then the specs waiting for a review.
     schedule: [documentalist, product-owner, reviewer]
   # Gardening once a night, started by the loop; the backlog keeps that run
-  # alone (an Urgent issue waits for it), and the Sunday docs run keeps its
-  # cron only, so it does not run twice.
+  # alone (an Urgent issue waits for it), and the docs are read in it.
   timed: {nightly: {at: "17 2 * * *"}, backlog: off, docs: off}
 # Each role's autonomy unless it sets its own: cautious, normal or enterprising; the merge keeps merge: {autonomy: …}. https://github.com/JN0V/workline/blob/v1.0.0-rc.5/docs/autonomy.md#what-each-level-changes
 autonomy: normal
