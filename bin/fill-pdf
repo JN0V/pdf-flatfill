@@ -450,6 +450,86 @@ def open_pdf(fitz, path):
     return doc
 
 
+def clip_cropbox(fitz, doc, page):
+    """Set `page`'s CropBox to the part of it inside the MediaBox.
+
+    That part is what viewers show. Returns [(xref, value)] to put the
+    page's CropBox entry back with (its own, or a copy of the one it
+    inherits from the page tree), or [] when the CropBox already lies
+    inside the MediaBox (or misses it entirely) and nothing was changed.
+    """
+    shown = shown_cropbox(fitz, page)
+    if shown is None:
+        return []
+    kind, value = doc.xref_get_key(page.xref, "CropBox")
+    if kind == "null" and not re.search(r"/CropBox\s*null\b",
+                                        doc.xref_object(page.xref, compressed=True)):
+        # A CropBox inherited from the page tree: the page gets its own copy
+        # of it back. Putting back "null" would write /CropBox null on the
+        # page, which PDFium and pdf.js read as no CropBox at all, so they
+        # would show the whole MediaBox. A page saying /CropBox null
+        # itself is shown so by them, and gets it back as it was.
+        value = inherited_key(doc, page.xref, "CropBox")
+    doc.xref_set_key(page.xref, "CropBox",
+                     "[" + " ".join(f"{v:g}" for v in shown) + "]")
+    return [(page.xref, value)]
+
+
+def shown_cropbox(fitz, page):
+    """The part of `page`'s CropBox inside its MediaBox, in PDF space.
+
+    None when the CropBox already lies inside the MediaBox (or misses it
+    entirely): only a CropBox going past the MediaBox needs clipping.
+    """
+    mb = page.mediabox
+    cb = page.cropbox  # PDF x, but y counted down from the MediaBox's top
+    crop = fitz.Rect(cb.x0, mb.y1 - cb.y1, cb.x1, mb.y1 - cb.y0)
+    shown = fitz.Rect(crop) & mb
+    if shown.is_empty or shown == crop:
+        return None
+    return shown
+
+
+def rewritten_for_clipping(fitz, doc, numbers):
+    """`doc`, or a copy of it fit to have a page's CropBox clipped.
+
+    PyMuPDF 1.23 rewrites a page object kept in an object stream, once one
+    of its keys is set (xref_set_key, set_cropbox), with its index in the
+    stream as its generation: "3 1 obj" where the page tree says "3 0 R",
+    and pdf.js then draws nothing of that page. When one of the pages
+    `numbers` (1-indexed) has a CropBox past its MediaBox, the document is
+    therefore reopened from a full save of itself, which writes every
+    object on its own with generation 0; otherwise it is returned as it is.
+    """
+    if not any(1 <= n <= doc.page_count
+               and shown_cropbox(fitz, doc[n - 1]) is not None
+               for n in numbers):
+        return doc
+    rewritten = fitz.open("pdf", doc.tobytes())
+    doc.close()
+    return rewritten
+
+
+def inherited_key(doc, xref, key):
+    """The value `key` takes in object `xref` from its /Parent chain.
+
+    Returns the raw PDF value of the nearest ancestor holding it ("null"
+    when none does, which only a caller that found the key effective in
+    PyMuPDF would not get).
+    """
+    seen = set()
+    while xref not in seen:
+        seen.add(xref)
+        kind, parent = doc.xref_get_key(xref, "Parent")
+        if kind != "xref":
+            return "null"
+        xref = int(parent.split()[0])
+        kind, value = doc.xref_get_key(xref, key)
+        if kind != "null":
+            return value
+    return "null"
+
+
 def check_image(fitz, path, where):
     """Die naming `where` and `path` unless PyMuPDF can place the image.
 
@@ -734,6 +814,10 @@ def main():
               "ones, will not be checked against the PDF.")
 
     doc = open_pdf(fitz, source) if fitz else None
+    if doc and not args.dry_run:
+        doc = rewritten_for_clipping(fitz, doc, {
+            e.get("page") for e in masks + texts + checks + images
+            if isinstance(e, dict) and isinstance(e.get("page"), int)})
 
     # Layer order: masks at the very bottom, then images, then checks, then
     # texts — a signature's opaque background must not eat the name written
@@ -753,6 +837,10 @@ def main():
     # the CropBox's offset in the MediaBox; insert_text adds that offset
     # itself. A rectangle on a turned page whose CropBox does not start at
     # 0,0 would land beside its place: shown_rect puts the offset back.
+    # A CropBox going past the MediaBox is cut to the shown part before
+    # anything is painted (clip_cropbox, below), so page.cropbox here is
+    # inside the MediaBox, unless the two boxes do not meet at all (then
+    # clip_cropbox leaves it, and nothing of the page is shown).
     def shown_rect(page, rect):
         box = fitz.Rect(*rect) * page.derotation_matrix
         if page.rotation % 360:
@@ -852,8 +940,20 @@ def main():
                     overlay=True,
                 )))
 
+    # A page whose CropBox goes past its MediaBox shows only their overlap,
+    # and the description counts from that overlap's top left corner; but
+    # PyMuPDF (2.3) offsets text by the whole CropBox. While painting, such
+    # a page's CropBox is the shown part, so all four kinds land where a
+    # viewer shows them; the source's own entry is put back afterwards.
+    restore = []
+    if not args.dry_run:
+        numbers = {e["page"] for e in masks + texts + checks + images}
+        for number in sorted(numbers):
+            restore += clip_cropbox(fitz, doc, doc[number - 1])
     for _z, _rank, _seq, op in sorted(paint_ops, key=lambda o: o[:3]):
         op()
+    for xref, value in restore:
+        doc.xref_set_key(xref, "CropBox", value)
 
     # --embed makes the output self-contained: the description, the blank
     # source and every asset ride along as PDF embedded files, so the filled
