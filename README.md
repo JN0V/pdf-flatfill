@@ -2,7 +2,7 @@
 sources: [bin/fill-pdf, web/app.js, web/i18n.js, example.toml, install.sh, .github/workflows/pages.yml, tests/e2e/app.spec.mjs]
 checked: 8bdaa80
 judged: 392f5fb
-judged-in-parts: 392f5fb
+judged-in-parts: 4513752
 -->
 <img src="web/favicon.svg" width="64" alt="" align="left">
 
@@ -272,7 +272,7 @@ the entry's editor takes the colour from wherever you point.
 In the app the gesture is one click: click a wrong value and it goes under the
 colour of its background, snapped to the text pdf.js reports there — including
 when the PDF drew that value in pieces, since runs that sit closer together
-than a space are taken as one. Drag instead to draw the area by hand: that is
+than half an em are taken as one. Drag instead to draw the area by hand: that is
 what a scan, a stamp, or a value set at an angle needs — rotated runs are
 deliberately not snapped to, because the box around them would be a lie.
 
