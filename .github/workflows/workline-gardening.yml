@@ -20,11 +20,9 @@ run-name: >-
   (github.event.schedule && 'workline gardening nightly') ||
   (contains(fromJSON('["backlog","nightly","docs","docs and backlog"]'), inputs.job) && format('workline gardening {0}', inputs.job)) || 'workline gardening by hand' }}
 on:
-  # Sundays, 18:07 UTC: the docs pull request lands before Monday's
-  # workday, though GitHub may start a run hours late; nightly
-  # ("17 2 * * *") to catch up a backlog. Off the hour: GitHub may drop a
-  # run scheduled at its start, when busiest.
-  schedule: [{cron: "7 18 * * 0"}]
+  # No cron: the loop starts the nightly (routing.timed in
+  # .workline/config.yaml), which reads the docs too; GitHub started cron
+  # runs hours late.
   workflow_dispatch:
     inputs:
       job: {description: "the job this run is named for: backlog, nightly, docs or docs and backlog (it runs the schedule line all the same)", required: false, default: ""}
