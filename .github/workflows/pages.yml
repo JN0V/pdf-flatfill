@@ -1,14 +1,11 @@
-# Publishes web/ as-is to GitHub Pages. No build step: the app is static
-# files with pinned CDN dependencies. Enable once in the repository settings:
+# Publishes web/ as-is to GitHub Pages, when the maintainer starts it
+# (Actions > Deploy web app to GitHub Pages > Run workflow): a merge alone
+# never changes the public site. No build step: the app is static files with
+# pinned CDN dependencies. Enable once in the repository settings:
 # Settings > Pages > Source: GitHub Actions.
 name: Deploy web app to GitHub Pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'web/**'
-      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:
