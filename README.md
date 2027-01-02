@@ -63,6 +63,9 @@ On Debian and Ubuntu it is packaged, which is the friction-free route:
 sudo apt install python3-pymupdf
 ```
 
+On Debian 12 and Ubuntu 24.04 the package is named `python3-fitz`; `fill-pdf`
+works with it too.
+
 Where it installs, other ways to get PyMuPDF and the other options (`--force`,
 `--embed`, `--unpack`) are on [the CLI page](README-cli.md). What the dry run
 checks is on [its own page](README-cli-usage.md).

@@ -102,10 +102,15 @@ exported TOML back to `fill-pdf --dry-run`, so the two front-ends cannot drift
 apart silently. CI runs all of it on every pull request and on every push to
 `main`.
 
-To run it locally, `python3` must be 3.11 or newer and find PyMuPDF: the tests
-start `fill-pdf` with it. Install the package
-([Debian and Ubuntu](README.md#dependency-pymupdf)), or activate a
-[virtualenv that has it](README-cli.md#dependency-pymupdf). Then:
+To run it locally, `python3` must be 3.11 or newer and have PyMuPDF under its
+current name, the module `pymupdf`: the tests start `fill-pdf` with it.
+
+- **Debian 13, Ubuntu 26.04 and later**: install the
+  [package](README.md#dependency-pymupdf).
+- **Elsewhere, Debian 12 and Ubuntu 24.04 included** (their package only has the
+  old name, `fitz`): activate a [virtualenv](README-cli.md#dependency-pymupdf).
+
+Then:
 
 ```bash
 cd tests/e2e && npm install && npx playwright install chromium && npm test
