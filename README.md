@@ -63,9 +63,9 @@ On Debian and Ubuntu it is packaged, which is the friction-free route:
 sudo apt install python3-pymupdf
 ```
 
-Where it installs, other ways to get PyMuPDF, what the dry run checks and the
-other options (`--force`, `--embed`, `--unpack`) are on
-[the CLI page](README-cli.md).
+Where it installs, other ways to get PyMuPDF and the other options (`--force`,
+`--embed`, `--unpack`) are on [the CLI page](README-cli.md). What the dry run
+checks is on [its own page](README-cli-usage.md).
 
 ## Where descriptions live: next to their PDF
 
