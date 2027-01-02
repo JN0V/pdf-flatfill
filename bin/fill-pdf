@@ -760,8 +760,31 @@ def main():
         return base_size
 
     # A custom font is a file next to the description, like an image. PyMuPDF
-    # wants an arbitrary alias for each embedded file; one alias per file.
+    # wants an arbitrary alias for each embedded file: F0 for the first file,
+    # F1 for the next… But PyMuPDF writes with a font the page already holds
+    # under that name, whatever the file (a form's own F0, or the F0 of an
+    # earlier fill-pdf run): on such a page the file takes the next name
+    # free there, so the text is always written with the file given.
     font_aliases = {}
+    page_aliases = {}
+    page_names = {}
+
+    def alias_of(path, page):
+        """The name font file `path` is written under on `page`."""
+        key = None if page is None else page.number
+        if (key, path) in page_aliases:
+            return page_aliases[(key, path)]
+        if key not in page_names:
+            page_names[key] = (set() if page is None
+                               else {f[4] for f in page.get_fonts()})
+        taken = page_names[key]
+        number = font_aliases.setdefault(path, len(font_aliases))
+        while f"F{number}" in taken:
+            number += 1
+        alias = f"F{number}"
+        taken.add(alias)
+        page_aliases[(key, path)] = alias
+        return alias
 
     def font_args(entry, kind, index, page):
         """fontname/fontfile keyword arguments for insert_text.
@@ -786,7 +809,7 @@ def main():
         path = workdir / fontfile
         if not path.is_file():
             die(f"[[{kind}]] #{index}: font file not found: {path}")
-        alias = font_aliases.setdefault(str(path), f"F{len(font_aliases)}")
+        alias = alias_of(str(path), page)
         return {"fontname": alias, "fontfile": str(path)}
 
     texts = entries_of(form, "text")
