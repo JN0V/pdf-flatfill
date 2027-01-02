@@ -28,6 +28,69 @@ test('a lone .toml is refused with a clear message', async ({ page }) => {
   await expect(page.locator('#editor')).toBeHidden();
 });
 
+// Beside "an existing text edits": the edit box saves into the entry it was
+// opened on, whatever the list of entries went through while it was open.
+test('an edit box saves into its own entry while the list changes', async ({ page }) => {
+  await page.goto('/');
+  await page.setInputFiles('#file-input', pdfPath);
+  await expect(page.locator('#editor')).toBeVisible();
+  for (const [text, x, y] of [['DUPONT', 150, 250], ['Marie', 150, 310], ['Paris', 150, 400]]) {
+    await page.click('#overlay', { position: { x, y } });
+    await page.fill('#popover-text', text);
+    await page.click('#popover-place');
+    await expect(page.locator('#popover')).toBeHidden();
+  }
+  const rows = page.locator('.entry .entry-text');
+  const coordsOf = (text) => page.locator('.entry', { hasText: text }).locator('.entry-coords');
+
+  // The issue's steps: Check tool, double-click Marie, tick a box, Save.
+  await page.click('.tool[data-tool="check"]');
+  await page.locator('.placed', { hasText: 'Marie' }).dblclick();
+  await expect(page.locator('#popover-text')).toHaveValue('Marie');
+  await page.click('#overlay', { position: { x: 93, y: 300 } });
+  await expect(page.locator('.entry')).toHaveCount(4);
+  await expect(page.locator('#popover')).toBeVisible();
+  await page.click('#popover-place');
+  await expect(page.locator('#popover')).toBeHidden();
+  await expect(coordsOf('DUPONT')).toHaveText('p1 · 100,166.7');
+  await expect(coordsOf('Marie')).toHaveText('p1 · 100,206.7');
+
+  // A layer moved with ▲ while the box is open: the edit still lands on Marie.
+  await page.locator('.placed', { hasText: 'Marie' }).dblclick();
+  await expect(page.locator('#popover-text')).toHaveValue('Marie');
+  const dupontRow = page.locator('.entry', { hasText: 'DUPONT' });
+  await dupontRow.hover();
+  await dupontRow.locator('.entry-move').first().click();
+  await page.fill('#popover-text', 'Maria');
+  await page.click('#popover-place');
+  await expect(page.locator('#popover')).toBeHidden();
+  await expect(coordsOf('Maria')).toHaveText('p1 · 100,206.7');
+  await expect(coordsOf('DUPONT')).toHaveText('p1 · 100,166.7');
+
+  // The row of the entry being edited deleted with its ×: the box closes.
+  await page.locator('.placed', { hasText: 'Paris' }).dblclick();
+  await expect(page.locator('#popover-text')).toHaveValue('Paris');
+  const parisRow = page.locator('.entry', { hasText: 'Paris' });
+  await parisRow.hover();
+  await parisRow.locator('.entry-delete').click();
+  await expect(page.locator('#popover')).toBeHidden();
+
+  // DUPONT now paints above Maria: its row sits higher.
+  await expect(rows).toHaveText(['DUPONT', 'Maria', /X/]);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#export-toml'),
+  ]);
+  await download.saveAs(`${ARTIFACTS}edit-own-entry.toml`);
+  const form = parseToml(readFileSync(`${ARTIFACTS}edit-own-entry.toml`, 'utf8'));
+  expect(form.text.map(({ x, y, text }) => ({ x, y, text }))
+    .sort((a, b) => a.text.localeCompare(b.text))).toEqual([
+    { x: 100, y: 166.7, text: 'DUPONT' },
+    { x: 100, y: 206.7, text: 'Maria' },
+  ]);
+  expect(form.check).toHaveLength(1);
+});
+
 test.describe.serial('editing journey', () => {
   let page;
   let errors;
