@@ -88,8 +88,8 @@ any way you like:
 python3 -m http.server -d web       # http://localhost:8000
 ```
 
-or through GitHub Pages: the provided workflow deploys `web/` on every push to `main` that touches `web/`,
-once Pages is enabled in the repository settings (Settings → Pages → Source:
+or through GitHub Pages: the provided workflow deploys `web/` when you start it (Actions → Deploy web
+app to GitHub Pages → Run workflow), once Pages is enabled in the repository settings (Settings → Pages → Source:
 GitHub Actions). It then serves at <https://jn0v.github.io/pdf-flatfill/>.
 
 ## Tests
