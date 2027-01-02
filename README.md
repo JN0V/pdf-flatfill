@@ -162,6 +162,10 @@ make room for. Within a layer, file order is paint order. The optional `z`
 overrides all of it when a description needs an unusual stacking; the web app
 writes it for you when you reorder the side panel by drag and drop.
 
+A phone photo — a JPEG whose EXIF Orientation tag says how to turn its pixels
+— is laid upright, as every viewer shows it: `fill-pdf`, like the web app,
+turns it and saves it again as a JPEG of quality 92 without the tag.
+
 ### Covering what the form got wrong
 
 Forms do not always arrive blank. A `[[mask]]` is an opaque rectangle painted
