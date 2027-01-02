@@ -12,7 +12,7 @@ import { PDFDocument } from 'pdf-lib';
 import { ARTIFACTS, PNG_BYTES } from './fixtures.mjs';
 
 const FILL_PDF = new URL('../../bin/fill-pdf', import.meta.url).pathname;
-const README_CLI = new URL('../../README-cli.md', import.meta.url).pathname;
+const README_CLI = new URL('../../README-cli-usage.md', import.meta.url).pathname;
 const WARNING = 'fill-pdf: warning: ';
 const TOP_KNOWN = '(known: source, output, style, text, check, image, mask)';
 
@@ -288,7 +288,7 @@ test('the dry run prints no warning on a description as the web app exports it',
 });
 
 // Said on the CLI page
-// Given README-cli.md,
+// Given README-cli-usage.md,
 // When I read what the dry run checks (the paragraph that opens with
 //   "The dry run checks every value", up to the next blank line),
 // Then it says an unknown field or table is reported by a warning and
