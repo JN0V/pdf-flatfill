@@ -1388,7 +1388,9 @@ async function openEntry(index) {
 }
 
 function removeEntry(index) {
-  state.entries.splice(index, 1);
+  const [removed] = state.entries.splice(index, 1);
+  // The edit box open on the entry just deleted has nothing left to edit.
+  if (popCtx?.mode === 'edit' && popCtx.entry === removed) closePopover();
   if (state.selected === index) state.selected = null;
   else if (state.selected > index) state.selected -= 1;
   normalizeZ();
@@ -1455,8 +1457,14 @@ function reorderEntry(from, to) {
 // ---------------------------------------------------------------- popover
 
 // popCtx: { mode: 'new-text', x, y } for a placement,
-//         { mode: 'edit', index } for an existing entry.
+//         { mode: 'edit', entry } for an existing entry.
 let popCtx = null;
+
+// Where the entry the edit box was opened on sits now, -1 once it is gone
+// (its row deleted, another file loaded).
+function editedIndex(ctx) {
+  return ctx?.mode === 'edit' ? state.entries.indexOf(ctx.entry) : -1;
+}
 
 els.overlay.addEventListener('click', (event) => {
   if (suppressClick) { suppressClick = false; return; }
@@ -1510,7 +1518,10 @@ function openEditPopover(index) {
   const entry = state.entries[index];
   // origFont: an imported font missing from the selector (e.g. "hebi") must
   // not be lost when the user leaves the field untouched.
-  popCtx = { mode: 'edit', index, origFont: entry.font };
+  // The box holds the entry itself, not its index: a check placed, a row
+  // deleted or moved while it is open shifts the indexes, and Save must
+  // still land on the entry it was opened on.
+  popCtx = { mode: 'edit', entry, origFont: entry.font };
   const common = {
     note: entry.note ?? '', deletable: true, action: t('save'),
     size: entry.size ?? state.style.size, font: entry.font ?? '',
@@ -1611,7 +1622,12 @@ async function submitPopover() {
   let font = els.popoverFont.value;
   const listed = [...els.popoverFont.options].some((o) => o.value === ctx.origFont);
   if (!font && ctx.origFont && !listed) font = ctx.origFont;
-  const entry = ctx.mode === 'edit' ? state.entries[ctx.index] : null;
+  const entry = ctx.mode === 'edit' ? ctx.entry : null;
+  // Its entry deleted while the box was open: nothing left to save into.
+  if (entry && editedIndex(ctx) < 0) {
+    closePopover();
+    return;
+  }
 
   // A text or a mark its font cannot write is refused where it enters: the
   // box stays open on it, the entry as it was.
@@ -1663,7 +1679,9 @@ async function submitPopover() {
     } else {
       if (note) entry.note = note; else delete entry.note;
     }
-    state.selected = popCtx.index;
+    const index = editedIndex(ctx);
+    if (index < 0) { closePopover(); return; }
+    state.selected = index;
   }
   closePopover();
   renderOverlay();
@@ -1684,17 +1702,14 @@ function applyStyleFields(entry, { note, size, font, ink }) {
 els.popoverPlace.addEventListener('click', submitPopover);
 $('popover-cancel').addEventListener('click', closePopover);
 els.popoverPick.addEventListener('click', () => {
-  if (popCtx?.mode !== 'edit') return;
-  const { index } = popCtx;
+  const index = editedIndex(popCtx);
   closePopover();
-  startPicking(index);
+  if (index >= 0) startPicking(index);
 });
 els.popoverDelete.addEventListener('click', () => {
-  if (popCtx?.mode === 'edit') {
-    const { index } = popCtx;
-    closePopover();
-    removeEntry(index);
-  }
+  const index = editedIndex(popCtx);
+  closePopover();
+  if (index >= 0) removeEntry(index);
 });
 els.popoverText.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitPopover(); });
 els.popoverNote.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitPopover(); });
