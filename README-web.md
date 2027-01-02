@@ -38,7 +38,9 @@ By default the generated PDF also
 [carries its own description](README.md#one-file-that-carries-everything): the TOML,
 the blank source and every image and font travel inside it as PDF
 attachments, so dropping the filled PDF back on the app — alone — restores
-the whole session, editing on the embedded blank source. A checkbox in the
+the whole session, editing on the embedded blank source. Dropped on the open
+editor over entries not yet downloaded, it asks first, as a late `.toml` does
+(and so does a PDF dropped with its `.toml`); Cancel leaves the form as it was. A checkbox in the
 download dialog turns this off — the PDF regenerates on the spot, its real
 size shown next to it — because it cuts both ways: the file is roughly twice
 as heavy, and whoever receives the filled form also receives the
