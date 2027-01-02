@@ -23,10 +23,11 @@
 # What decides which tests run: a fix cannot switch off its own proof.
 # Playwright reads a tsconfig.json or a jsconfig.json in any folder above
 # its tests, and one can swap its test functions for fakes.
-/tests/e2e/.npmrc @JN0V
-/tests/e2e/npm-shrinkwrap.json @JN0V
-/tests/e2e/package.json @JN0V
-/tests/e2e/package-lock.json @JN0V
+# npm reads a package.json in any folder above as the root of a workspace.
+.npmrc @JN0V
+npm-shrinkwrap.json @JN0V
+package.json @JN0V
+package-lock.json @JN0V
 /tests/e2e/playwright.config.* @JN0V
 tsconfig.json @JN0V
 jsconfig.json @JN0V

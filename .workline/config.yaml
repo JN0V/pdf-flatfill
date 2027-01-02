@@ -20,8 +20,8 @@ autonomy: normal
 # required checks pass; so does a reproduced bug's fix, with no finding
 # open that blocks or is Important. A feature, a task, any other pull
 # request and a file CODEOWNERS lists wait for the maintainer's label
-# workline:accepted. A merge that changes web/ updates the public site at
-# once (pages.yml).
+# workline:accepted. A merge never updates the public site: the maintainer
+# starts pages.yml by hand.
 merge: {autonomy: normal}
 roles:
   tester:
