@@ -684,6 +684,9 @@ async function handleFiles(files) {
     else if (file.type === 'image/png' || file.type === 'image/jpeg') images.push(file);
   }
 
+  // A .toml dropped with a PDF on the open editor replaces the entries:
+  // asked first, before anything is read, when work would be lost.
+  if (pdf && toml && !confirmReplace()) return;
   if (pdf) {
     // Everything is checked before the state is touched: a refused file
     // leaves the form already open, its entries and its bytes, as it was.
@@ -692,6 +695,13 @@ async function handleFiles(files) {
     // A filled PDF that carries its description restores by itself — unless
     // a .toml was dropped alongside, which stays the explicit reference.
     const embedded = toml ? null : await findEmbedded(opened.doc);
+    // Its description replaces the entries: asked first, as a late .toml
+    // is; Cancel leaves the open form, its entries and its bytes, as it was.
+    if (embedded && !confirmReplace()) {
+      embedded.working.doc.destroy();
+      opened.doc.destroy();
+      return;
+    }
     const working = embedded ? embedded.working : opened;
     if (await isProtected(working.bytes)) {
       if (working !== opened) working.doc.destroy();
@@ -2202,9 +2212,20 @@ $('export-toml').addEventListener('click', () => {
 let savedWork = null;
 let dialogWork = null; // the work the dialog's downloads were made from
 function markSaved(work = serializeToml()) { savedWork = work; }
+// True when the entries changed since the last download: what a reload,
+// or a dropped file that replaces them, would lose.
+function hasUnsavedWork() {
+  return state.entries.length > 0 && serializeToml() !== savedWork;
+}
 window.addEventListener('beforeunload', (event) => {
-  if (state.entries.length && serializeToml() !== savedWork) event.preventDefault();
+  if (hasUnsavedWork()) event.preventDefault();
 });
+// Before a file dropped on the open editor replaces its entries: true to
+// go on, at once when the editor is not open or nothing would be lost.
+function confirmReplace() {
+  if (els.editor.hidden || !hasUnsavedWork()) return true;
+  return window.confirm(t('importReplace'));
+}
 
 function download(blob, name) {
   const link = document.createElement('a');
